@@ -28,4 +28,7 @@ Content/Collections/
 Content/Developers/
 
 # Ignore heavy assets packs
-Content/Assets
+Content/Assets/*
+!Content/Assets/GhostDragMaterails/
+!Content/Assets/FOWMaterails/
+!Content/Assets/OcheanMaterails/
