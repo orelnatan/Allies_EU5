@@ -1,0 +1,467 @@
+# Building Pipeline – Blender → Unreal (RTS Unit Template, ISM mode)
+
+> **Purpose:** A proven, step-by-step workflow for taking a single, merged building model (e.g. a downloaded/generated FBX/GLB) and turning it into a fully set-up, animation-ready RTS building Blueprint in Unreal, using the RTSUnitTemplate plugin's **instanced (ISM) mode**.
+>
+> **Read first:** `Content\Workflows\Template Preffix.md` (project context) and the plugin wiki at `Plugins\RTSRPGUn5ea1cf63ca70V9\Source\RTS Unit Template _ Teufel Engineering Wiki.md`.
+>
+> **Tools used by the AI:** the Blender MCP (`execute_blender_code`, `look`) and the Unreal MCP (`ProgrammaticToolset.execute_tool_script`, ObjectTools, ActorTools, BlueprintTools, StaticMeshTools, MaterialTools, MaterialInstanceTools, AssetTools, SceneTools, EditorAppToolset).
+>
+> **Overview of the steps**
+> | Step | Where | Who |
+> |---|---|---|
+> | 0 – Conventions | – | read once |
+> | 1 – Segmentation (per the user's demands) | Blender | AI |
+> | 2 – Make it export-ready: pivots, scale, hierarchy | Blender | AI |
+> | 3 – Collision boxes & sockets | Blender | AI |
+> | 4 – Export FBX + Textures folder | Blender | AI |
+> | 5 – Import instructions | Unreal | **user imports** |
+> | 6 – Wire it up: materials, Blueprint, Nanite, verification | Unreal | AI |
+>
+> **Ask the user before starting each building:** which parts move and how, whether the building has doors that let units in/out, and whether it has a flag/cloth.
+
+---
+
+# STEP 0 – Conventions
+
+## 0.1 Folder layout
+- **Blender / source side:** `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<BuildingName>\`
+  - `<BuildingName>.blend` – the working file
+  - `SM_<BuildingName>.fbx` – the final export (one file)
+  - `Textures\` – **every** texture the FBX needs (original + newly generated)
+  - `Origin\` (or similar) – the original downloaded model + its `.fbm` texture folder (never modified)
+  - `SM_<BuildingName>_backup_<what>.fbx` – a copy of the previous export, made before every re-export
+- **Unreal side:** `/Game/Factions/<Faction>/Buildings/<BuildingName>/`
+  - `BP_<BuildingName>` – the building Blueprint (usually already exists, created from `BP_BuildingBase`)
+  - `BP_WorkArea_<BuildingName>`, `GA_Build_<BuildingName>`, `GE_<BuildingName>Defaults` – template assets (leave alone)
+  - `Meshes/` – imported static meshes, materials, textures
+
+## 0.2 Naming
+| Thing | Pattern | Example |
+|---|---|---|
+| Main body mesh | `SM_<Short>_Body` | `SM_XX_Body` |
+| Moving parts | `SM_<Short>_<Part>[_N]` | `SM_XX_Door_L`, `SM_XX_Wheel_1`, `SM_XX_Dish` |
+| Collision | `UCX_SM_<Short>_Body_NN` | `UCX_SM_XX_Body_01` |
+| Sockets | `SOCKET_<Name>` (empty) | `SOCKET_VehicleSpawn`, `SOCKET_VehicleExit` |
+| Materials | `M_<Short>_<Name>` | `M_XX_Main` |
+| Textures | `T_<Short>_<Name>_<Map>` | `T_XX_Main_BaseColor` |
+| BP ISM components | `ISM_<Part>` | `ISM_Door_L` |
+
+## 0.3 Axis facts (memorize)
+- Blender is Z-up, right-handed. **Front of the building faces Blender −Y.**
+- Unreal FBX import flips Y: **Blender (x, y, z) → Unreal (x, −y, z)**. So the building front faces **+Y in Unreal mesh space**.
+- Rotations also flip handedness. Convert a Blender world matrix `R` to Unreal with `R_ue = S·R·S` where `S = diag(1,−1,1)`, then extract the rotator (Yaw = atan2(X.y, X.x), Pitch = atan2(X.z, |X.xy|), Roll per `FMatrix::Rotator`).
+- The RTS camera default is `SpringArmRotator = (-50, 0, 0)` → camera looks toward **+X**. To make the building's front face the camera, rotate the body **yaw +90°** in the Blueprint (front +Y → −X). Check `CameraBase.h` if this ever changes.
+
+---
+
+# STEP 1 – Segmentation (by the user's demands)
+
+Goal: cut each part the user wants to animate in Unreal into its own object, leaving the rest as the body.
+
+## 1.1 Inspect & prepare the source
+1. Open/import the original model into a new `.blend`. Keep a hidden, non-exported backup copy (e.g. `<Short>_Original_Backup`).
+2. Inspect: object count, face count, materials, texture paths, bounding box, rotation, and scale.
+3. **Straighten the building.** If the model is slightly rotated, measure the angle of the long front wall (fit a line to the front-wall vertices or raycast) and rotate around Z so the front faces exactly −Y. Apply the rotation.
+4. Save.
+
+## 1.2 Agree on the parts with the user
+- List every part and how it moves:
+  - **Sliding** (doors, gates, hatches)
+  - **Spinning** (wheels, fans, radar, gears)
+  - **Rotating/aiming** (dishes, turrets, cranes, antennas)
+  - **Deforming** (flags, cloth) → separate mesh + its own material + vertex-color mask (§1.7)
+- Clarify sub-parts: e.g. "the dish rotates **with** its mount, but the pole/stand stays with the building." Ask when in doubt.
+
+## 1.3 Locate the geometry
+- Use **BVH raycasting** (`mathutils.bvhtree.BVHTree`) from in front of the building to find surfaces. Vertex scans alone are too sparse on low-poly walls.
+- For round parts (wheels, dishes), fit a **robust circle** to the rim vertices to find the true center and axis. Don't trust a first estimate.
+
+## 1.4 Cut
+- Select by region (bounding volume, connected islands, or material), then `Separate (P)`.
+- If the part is not a separate island, use an **Exact Boolean** with a cutter box/cylinder (Difference on the body, Intersect on a duplicate for the part).
+- **After booleans, fix the cap faces:**
+  - New cap faces get material index 0 and **zero UVs**. Detect them by zero-area UVs.
+  - Re-texture them by copying the material + UVs from the **nearest original face** (BVH nearest lookup).
+- Delete thin leftover "fins/seams" between parts (e.g. the strip between two doors).
+- Delete tiny stray islands left on the body by the cuts.
+- Name each part per §0.2.
+
+## 1.5 Openings behind moving parts (doors/hatches)
+- If something black or a back layer sits behind a door, **don't just delete it**: in Unreal, backface culling would make the building see-through.
+- Instead, duplicate the visible interior geometry, **flip its normals** (inward-facing shell), decimate it if heavy, and keep it in the body so the interior is visible when the door opens.
+
+## 1.6 Interior / detail upgrades (optional, on request)
+- Poor interior surfaces (e.g. floor) can get a **procedural texture** baked to PNG (e.g. a garage concrete floor: base color + roughness), assigned as a **second material slot** on the body (`M_<Short>_<Name>`).
+- Poly Haven may be unavailable; generate textures procedurally in Blender and save them into `Textures\`.
+
+## 1.7 Flag / cloth (if the building has one)
+1. Replace the baked/flat flag with a clean **subdivided plane** (e.g. 32×16 quads = 512) at the same place and size. Re-add the pole if the cleanup removed it.
+2. UV it 0–1 and give it a crisp texture (generate a new PNG if the original is blurry): `T_<Short>_Flag_BaseColor.png`.
+3. Give it **its own material**: `M_<Short>_Flag` (it becomes the two-sided wind material in Step 6).
+4. Add a vertex color layer `FlagMask`:
+   - **R = 0 at the pole → 1 at the free edge** (wave strength)
+   - G = height (optional, for secondary motion)
+5. Pivot at the pole edge (Step 2).
+
+---
+
+# STEP 2 – Make it export-ready: pivots, scale, hierarchy
+
+## 2.1 Scale (prevents the "tiny parts" problem) ⚠ proven fix
+
+**Symptom it prevents:** after importing into Unreal with **Bake Meshes OFF** (required so each part keeps its own pivot), the parts are so small they can't be seen.
+
+**Cause:** downloaded/generated models usually come in **meters** and very small (e.g. the whole building ≈ 1 Blender unit wide). With Bake Meshes OFF, Unreal reads each part's vertices as they are, so **1 Blender meter becomes 1 Unreal cm** and everything ends up 100× too small (or worse, if the model itself is undersized).
+
+**Fix (do it in Blender):**
+1. Switch the scene to centimeters:
+   - `unit_settings.system = 'METRIC'`
+   - `unit_settings.scale_length = 0.01`
+   - `unit_settings.length_unit = 'CENTIMETERS'`
+2. Pick one uniform factor `S` that brings the building to its intended **real in-game size** in cm (check against a reference: vehicle door ≈ 3–4.5 m high, human ≈ 180 cm).
+   - Example: a ~0.92-unit-wide model × `S = 1200` → ≈ 11 m building (≈ 1100 units).
+   - Measure the body's `dimensions` before and after.
+3. **Scale the mesh data, not the objects**, so every object keeps scale 1 and every pivot stays correct:
+   - For every mesh in the hierarchy (body, parts, UCX boxes, plus the hidden backup), apply `mesh.transform(Matrix.Scale(S, 4))`, once per unique mesh datablock.
+   - For every **child** object (parts, sockets, UCX), multiply its `location` by `S`, so each pivot moves out with its geometry. The body stays at (0, 0, 0).
+   - For empties (sockets), multiply `empty_display_size` by `S` so they stay visible.
+   - Don't use object scale + `Ctrl+A`; if you already did, make sure every object ends at scale 1.0 with origins still at the pivots.
+4. Increase the viewport clip range so the big model is visible (`clip_start = 1`, `clip_end = 1e6`).
+5. Put the building's **ground contact at Z = 0**, roughly centered on X/Y, body origin at (0, 0, 0).
+
+**Size rule:** export at the **real in-game size with every scale = 1**. Do **not** export smaller to "leave room": the template multiplies every ISM part by the **actor's scale** (`FinalTransform = Instance.CurrentRelativeTransform * BaseTransform`, where `BaseTransform` carries the actor scale; see `MassUnitPlacementProcessor.cpp` and `UnitVisualManager.cpp`). So the building can be scaled up or down in Unreal by setting the **actor** scale (e.g. 0.8 or 1.2), and all parts and their offsets scale together. **Never** resize the building by scaling individual ISM components (their offsets don't scale). Scaling a single part around its own pivot (e.g. a flag at 0.7) is fine.
+
+Reference script (Blender MCP):
+```python
+import bpy
+from mathutils import Matrix
+S = 1200.0                                   # choose per building
+sc = bpy.context.scene
+sc.unit_settings.system = 'METRIC'
+sc.unit_settings.scale_length = 0.01
+sc.unit_settings.length_unit = 'CENTIMETERS'
+body = bpy.data.objects['SM_<Short>_Body']
+objs = [body] + list(body.children)          # add the hidden backup object too, if any
+done = set()
+for o in objs:
+    if o.type == 'MESH' and o.data.name not in done:
+        o.data.transform(Matrix.Scale(S, 4)); done.add(o.data.name)
+    if o is not body:
+        o.location = o.location * S
+    if o.type == 'EMPTY':
+        o.empty_display_size *= S
+for scr in bpy.data.screens:
+    for area in scr.areas:
+        if area.type == 'VIEW_3D':
+            for sp in area.spaces:
+                if sp.type == 'VIEW_3D': sp.clip_start = 1.0; sp.clip_end = 1e6
+bpy.context.view_layer.update()
+print('body dims cm', tuple(round(x, 1) for x in body.dimensions))
+```
+
+## 2.2 Pivots (so each part knows its center) – very important
+Set each part's **object origin** to the point it must move around:
+| Part type | Pivot location |
+|---|---|
+| Sliding door | Bottom-center of the door (on the slide track) |
+| Wheel / spinner | Exact hub center (from circle fit) |
+| Dish / turret | On the rotation axis, at the joint with the fixed stand |
+| Flag | At the pole edge, top corner (wave starts here) |
+
+- Keep part rotations at **0** and scale at **1** whenever possible. Only keep a rotation when the part is genuinely tilted (e.g. a flag); note it, because it must be converted for Unreal (§0.3).
+- Remove any leftover test rotations (e.g. a stray Z rotation on a dish).
+
+## 2.3 Hierarchy
+```
+SM_<Short>_Body              (root, origin 0,0,0)
+ ├─ SM_<Short>_Door_L
+ ├─ SM_<Short>_Door_R
+ ├─ SM_<Short>_Wheel_1..N
+ ├─ SM_<Short>_Dish
+ ├─ SM_<Short>_Flag
+ ├─ SOCKET_<Name> (empties)          ← Step 3
+ └─ UCX_SM_<Short>_Body_01..NN       ← Step 3
+```
+- Parent with **Keep Transform**.
+- Record a **pivot table** (name, location in cm, rotation) and keep it in the chat. It is needed in Step 6 (§6.4).
+
+---
+
+# STEP 3 – Collision boxes & sockets
+
+## 3.1 How collision is used in this project (why the rules below exist)
+- The `UCX_` boxes become the body mesh's **simple collision**. Units physically can't pass them.
+- The building's `NavModifier` (inherited from `BP_BuildingBase`, area `NavArea_Null`) cuts a **navmesh hole shaped like the collision**. Paths run along the edge of that hole, so the boxes' padding = the clearance units keep from the walls. (`RuntimeGeneration=DynamicModifiersOnly` in `DefaultEngine.ini`, so newly built buildings cut their hole at runtime.)
+- Mouse selection and right-click commands are traces under the cursor against **simple collision** (`GetHitResultUnderCursor(..., false, ...)` in the controllers). Any box high up makes clicks hit the building far from the visible mesh, which is **not wanted**.
+
+## 3.2 The approved collision layout (use this for every building)
+- **Only ground-level boxes. No upper/roof/tower boxes.**
+- **Padding: 70 cm** outward from the real wall line on every side. This is the tested, approved value (200 cm and 100 cm were too big; tight/inside-the-wall boxes made units scrape and clip).
+- **Height:** from Z = 0 to just above the top of the doorway (≈ 4.4 m on a ~4.4 m garage door). For buildings without doors use ≈ 4–4.5 m, or whatever covers the tallest vehicle.
+- **Measure the wall line from the mesh, not from the overall bounds:** take the body vertices in the ground band (Z < ~300 cm) and use their min/max X/Y. Overall bounds include roof overhangs, dishes, flags, etc.
+- Boxes are axis-aligned, 8 verts each, convex, named `UCX_SM_<Short>_Body_NN`, parented to the body (Keep Transform), display as wire, hidden in render.
+
+### Case A – building with doors that let units in/out (by user demand)
+Leave a **door corridor**: the doorway width (jamb to jamb) stays open from the front edge of the padding all the way into the interior.
+```
+P = 70
+X0, X1 = wallMinX - P, wallMaxX + P
+Y0, Y1 = wallMinY - P, wallMaxY + P          # front is −Y in Blender
+JL, JR = left jamb X, right jamb X           # doorway edges
+Ybk    = interior back wall Y (front face of the back wall)
+H      = top of doorway (≈ 444)
+
+UCX_..._01  left  : (X0, Y0, 0) → (JL, Y1, H)
+UCX_..._02  right : (JR, Y0, 0) → (X1, Y1, H)
+UCX_..._03  back  : (JL, Ybk, 0) → (JR, Y1, H)
+```
+- The doors themselves get **no UCX in Blender**. Unreal auto-generates one convex collision per door mesh on import, and in the Blueprint the door ISMs are set to **BlockAll** (§6.4). Closed doors block, and the collision moves with each door instance when it opens.
+- Keep the vehicle spawn socket inside the open interior and the exit socket in front of the corridor, outside every box.
+
+### Case B – building with no doors / units don't enter (by user demand)
+Wrap the whole footprint in **one box**:
+```
+UCX_..._01 : (wallMinX - 70, wallMinY - 70, 0) → (wallMaxX + 70, wallMaxY + 70, H)
+```
+
+Reference script (Case A):
+```python
+import bpy, bmesh
+body = bpy.data.objects['SM_<Short>_Body']
+for o in [o for o in bpy.data.objects if o.name.startswith('UCX_SM_<Short>_Body')]:
+    me = o.data; bpy.data.objects.remove(o)
+    if me.users == 0: bpy.data.meshes.remove(me)
+P = 70.0
+X0, X1, Y0, Y1 = WALL_MIN_X - P, WALL_MAX_X + P, WALL_MIN_Y - P, WALL_MAX_Y + P
+JL, JR, YBK, H = LEFT_JAMB_X, RIGHT_JAMB_X, INTERIOR_BACK_Y, DOOR_TOP_Z
+boxes = [('01', (X0, Y0, 0), (JL, Y1, H)),
+         ('02', (JR, Y0, 0), (X1, Y1, H)),
+         ('03', (JL, YBK, 0), (JR, Y1, H))]
+for n, mn, mx in boxes:
+    me = bpy.data.meshes.new('UCX_SM_<Short>_Body_' + n)
+    bm = bmesh.new()
+    vs = [bm.verts.new((x, y, z)) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
+    bmesh.ops.convex_hull(bm, input=vs); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(me.name, me)
+    for c in body.users_collection: c.objects.link(o)
+    o.parent = body; o.matrix_parent_inverse = body.matrix_world.inverted()
+    o.display_type = 'WIRE'; o.hide_render = True
+```
+- Check with `look` (top + three_quarter, solid shading): even padding all around, corridor open in front of the doors.
+
+## 3.3 Sockets
+- Add **empties** named `SOCKET_<Name>`, parented to the body, with **local +X pointing in the direction of use**.
+- Typical building sockets:
+  - `SOCKET_VehicleSpawn` – inside, where produced units appear
+  - `SOCKET_VehicleExit` – outside the door, where units drive to (rotate so +X points out of the door, e.g. Z −90°)
+- Sockets must sit outside the collision boxes.
+
+---
+
+# STEP 4 – Export one FBX + a Textures folder next to it
+
+## 4.1 Textures folder
+1. Create `<BuildingName>\Textures\` next to the FBX.
+2. Copy **all original textures** the model uses (from the origin `.fbm` folder) and rename them per §0.2 (`T_<Short>_Main_BaseColor/Normal/Roughness/Metallic`).
+3. Save **all generated textures** there too (interior floor, flag…).
+4. Re-point every Blender image node to the files in `Textures\` (relative paths).
+5. Packed maps (e.g. `_rm` = R unused, G roughness, B metallic) are not needed when separate Roughness/Metallic maps exist. Mention it to the user rather than copying silently.
+
+## 4.2 Safe export
+1. If an FBX already exists, **copy it first** to `SM_<BuildingName>_backup_<what>.fbx` (e.g. `_backup_3boxes_100cm`), then overwrite the main file. The user can roll back by reimporting a backup.
+2. Select **only** the body + all its children (not the hidden backup object).
+3. `bpy.ops.export_scene.fbx` settings:
+   - `use_selection=True`, `object_types={'MESH','EMPTY'}`
+   - `global_scale=1.0`, `apply_unit_scale=True`, `apply_scale_options='FBX_SCALE_UNITS'`
+   - `axis_forward='-Z'`, `axis_up='Y'`, `bake_space_transform=False`
+   - `mesh_smooth_type='FACE'`, `use_tspace=True`, `use_triangles=True`, `use_mesh_modifiers=True`
+   - `colors_type='LINEAR'`, `prioritize_active_color=True` (keeps vertex colors such as `FlagMask`)
+   - `path_mode='RELATIVE'`, `embed_textures=False`
+   - `add_leaf_bones=False`, `bake_anim=False`, `use_custom_props=False`
+   - Output: `<BuildingName>\SM_<BuildingName>.fbx`
+
+## 4.3 Verify the export
+- Read the FBX bytes:
+  - `UnitScaleFactor` ≈ 1 (cm): `data.find(b'UnitScaleFactor')`
+  - texture paths: `re.findall(rb'Textures[\\/][A-Za-z0-9_]+\.(?:png|jpg)', data)` → all textures listed
+  - collision: `re.findall(rb'UCX_SM_<Short>_Body_\d\d', data)` → exactly the expected boxes
+- Re-import into a temp scene (`scale_length = 0.01`) and check: hierarchy, names, pivot locations match the table, every scale = 1.000, body at real size in cm. Then delete the temp scene and its orphan data.
+- Re-hide the backup object and save the `.blend`.
+
+---
+
+# STEP 5 – Import into Unreal (tell the user; the user does it)
+
+## 5.1 First import
+1. In the Content Browser, go to `/Game/Factions/<Faction>/Buildings/<BuildingName>/` and create a `Meshes` folder.
+2. Drag in `SM_<BuildingName>.fbx` (or use Import).
+3. Import options (Interchange):
+   - Static Mesh, **Combine Meshes: OFF** (each part becomes its own asset)
+   - **Bake Meshes: OFF** (each mesh keeps its own pivot; sizes are correct because of Step 2.1)
+   - Import Collision: ON (picks up the `UCX_` boxes); Import Sockets: ON
+   - Import Materials + Textures: ON
+   - Vertex Color: **Replace** (needed for the flag mask)
+   - Uniform scale 1.0, Convert Scene ON, Force Front X Axis OFF
+4. Import. Expect one static mesh per part plus materials and textures. Unreal may add `_001`/`_002` suffixes; tell the AI the folder so it can read the exact asset names.
+
+## 5.2 Re-import after a Blender fix (e.g. collision changes)
+1. Only reimport the mesh(es) that changed. Collision/sockets live on the body, so usually that's just the body.
+2. Right-click the mesh (e.g. `SM_<Short>_Body_001`) → **Reimport**. If asked for the source, pick the same `SM_<BuildingName>.fbx`; keep the same options as 5.1.
+3. Don't delete the old asset or re-import everything: an in-place reimport keeps the Blueprint, materials, Nanite and per-component settings.
+4. Open the mesh → **Show → Simple Collision** to confirm the boxes.
+5. If the navmesh hole doesn't update in the editor: **Build → Build Paths**. **Save All**.
+
+---
+
+# STEP 6 – Wire it up in Unreal (AI via MCP)
+
+## 6.1 Verify meshes
+- `StaticMeshTools.get_bounds` per mesh. The body should start at Z = 0 at the real size in cm, and each part's bounds should sit around its pivot (door: Z 0 → height; wheel: centered on 0).
+- `get_material_slots` / `get_material` – confirm the slot assignments.
+- Sockets aren't readable through properties; the user checks them in the Static Mesh editor (or test in play).
+
+## 6.2 Textures
+- Normal map: `CompressionSettings = TC_Normalmap`, `SRGB = false` (usually automatic).
+- Roughness / Metallic / masks: `SRGB = false`.
+- Base color: `SRGB = true`.
+
+## 6.3 Materials
+Interchange creates **Material Instances of `FBXLegacyPhongSurfaceMaterial`**, which are wrong for PBR (roughness goes into "Shininess", metallic isn't connected).
+1. Create one master material per building (or reuse a shared one): `M_<Short>_Master_PBR`
+   - Texture parameters: `BaseColor` (Color sampler) → Base Color, `Normal` (Normal sampler) → Normal, `Roughness` (Linear Color, R) → Roughness, `Metallic` (Linear Color, R) × scalar `MetallicScale` (default 1) → Metallic.
+2. For each imported MI: `MaterialInstanceTools.clear_parameters` → `set_parent` to the master → `set_texture_parameter` for its textures. Mesh slot assignments stay unchanged.
+3. For slots without a normal/metallic map: Normal = `/Engine/EngineMaterials/FlatNormal`, `MetallicScale = 0`.
+4. Mind sampler types: a texture's sRGB/compression must match the sampler, or the material fails to compile.
+
+### Flag material (if any)
+Create `M_<Short>_Flag_Wind`:
+- `TwoSided = true`
+- `BaseColor` texture parameter → Base Color; scalar `Roughness` ≈ 0.85
+- World Position Offset:
+  ```
+  phase  = Time * WindSpeed  −  VertexColor.R * WaveFrequency
+  wave   = Sine(phase)              (Sine Period = 6.283185)
+  offset = wave * VertexColor.R * WaveAmplitude
+  dir    = TransformVector Local→World (0,1,0)    // flag plane normal in local space
+  WPO    = dir * offset
+  ```
+  Defaults: WindSpeed 5, WaveFrequency 9, WaveAmplitude 16 (cm).
+- Reparent the imported flag MI to it.
+- Note: Sine/Transform nodes report their single input as `"None"`; connecting to `"None"` works. Verify with `get_expression_inputs`.
+
+## 6.4 Build the Blueprint (ISM mode)
+
+### The template rule (important)
+- Buildings use the template's **instanced mode** (`bUseSkeletalMovement = false`). In this mode the runtime **ignores the Blueprint component hierarchy**.
+- The **main body** goes on the inherited `ISMComponent`.
+- **Each moving part is its own `InstancedStaticMeshComponent`, a sibling of `ISMComponent`**, directly under the root capsule (`CollisionCylinder`). **Not** children of the ISM.
+- Each part's Relative Transform must be its **full transform relative to the actor** (the body ISM's offset, yaw and scale already applied to the part's pivot).
+- All part component names go into the CDO array `AdditionalISMNames`.
+- Runtime math: `FinalTransform = Instance.CurrentRelativeTransform * BaseTransform` (`MassUnitPlacementProcessor.cpp`).
+- `YawChaseISMName` + `MulticastRotateISMYawToChase` rotate exactly **one** ISM around its own pivot (useful for a dish/turret).
+
+### Inspect first
+- CDO path: `/Game/.../BP_<BuildingName>.Default__BP_<BuildingName>_C`
+- Read: the component list (`ActorTools.get_components`), the `ISMComponent` mesh/transform, the `CollisionCylinder` `CapsuleHalfHeight`/`CapsuleRadius`, `AdditionalISMNames`, `bUseSkeletalMovement`.
+- Read properties **one class at a time**. An unreadable property raises an error that hides the script's return value. `run()` must return a **dict**.
+
+### Capsule & body placement
+- The template's ground alignment places the actor at **ground + CapsuleHalfHeight**, so the body ISM sits at **Z = −CapsuleHalfHeight**.
+- Capsule size: the radius is **clamped to ≤ half-height**. The radius is also used for building snapping/footprint and for attack range ("distance to capsule"), so a radius much smaller than the footprint makes attackers push toward the walls. Agree the values with the user (they may tune them by hand).
+- Body ISM transform:
+  - Rotation: yaw = `BodyYaw` (+90 so the front faces the default camera; see §0.3)
+  - Location: `(−Rz(BodyYaw)·C_xy, −CapsuleHalfHeight)`, where `C_xy` = the mesh bounds' XY center (this centers the footprint on the actor)
+  - Scale 1 (the size was fixed in Blender)
+  - Collision: keep the inherited `BlockAllDynamic` (uses the UCX boxes)
+
+### Part transforms
+For each part, with `p` = the pivot in Unreal mesh space (Blender pivot with **Y negated**) and `L` = the body ISM location:
+```
+loc   = L + Rz(BodyYaw) · p
+rot   = (pitch_p, yaw_p + BodyYaw, roll_p)   // part rotation converted per §0.3; usually (0, BodyYaw, 0)
+scale = 1
+```
+Compute these in the script, not by hand. If the user later moves the body ISM, move every part by the same offset.
+
+### Part collision
+- **Doors:** Collision Presets = **BlockAll** (they use Unreal's auto-generated convex collision; closed doors block units, the collision moves with the door).
+- **Everything else** (wheels, dish, flag, decorations): **NoCollision**.
+
+### Script pattern (ProgrammaticToolset)
+```python
+import json
+OT='editor_toolset.toolsets.object.ObjectTools.'
+AT='editor_toolset.toolsets.actor.ActorTools.'
+BT='editor_toolset.toolsets.blueprint.BlueprintTools.'
+BP='/Game/Factions/<F>/Buildings/<B>/BP_<B>'
+BPA={'refPath':BP+'.BP_<B>'}
+CDO=BP+'.Default__BP_<B>_C'
+def setp(p, props):
+    return execute_tool(OT+'set_properties', json.dumps({'instance':{'refPath':p},'values':json.dumps(props)}))
+def run():
+    setp(CDO+':CollisionCylinder', {'CapsuleHalfHeight':HH,'CapsuleRadius':RAD})
+    setp(CDO+':ISMComponent', {'StaticMesh':{'refPath':MESH},'RelativeLocation':L,'RelativeRotation':{'pitch':0,'yaw':YAW,'roll':0},'RelativeScale3D':{'x':1,'y':1,'z':1}})
+    for name, mesh, loc, rot, blocks in PARTS:
+        c = execute_tool(AT+'add_component', json.dumps({'owner':BPA,
+              'component_type':{'refPath':'/Script/Engine.InstancedStaticMeshComponent'},'name':name}))['returnValue']['refPath']
+        setp(c, {'StaticMesh':{'refPath':mesh},'RelativeLocation':loc,'RelativeRotation':rot,'RelativeScale3D':{'x':1,'y':1,'z':1}})
+        prof = 'BlockAll' if blocks else 'NoCollision'          # doors: blocks=True
+        setp(c, {'BodyInstance':{'CollisionEnabled':'QueryAndPhysics' if blocks else 'NoCollision','CollisionProfileName':prof}})
+    setp(CDO, {'AdditionalISMNames':[p[0] for p in PARTS]})
+    setp(CDO, {'bUseSkeletalMovement':False})
+    execute_tool(BT+'compile_blueprint', json.dumps({'blueprint':BPA}))
+    return {'ok':True}
+```
+- New components appear as `BP+'.BP_<B>_C:<Name>_GEN_VARIABLE'` and are parented to `CollisionCylinder` automatically. Verify with `get_parent_component`.
+- If `AdditionalISMNames` already has entries, shrinking it may need two steps (overwrite, then set the exact list).
+- Save with `AssetTools.save_assets` (all assets in the building folder).
+
+## 6.5 Nanite
+- `StaticMeshTools.set_nanite_enabled(mesh, True)` for the body, doors, wheels, dish… (rigid meshes).
+- **Leave Nanite OFF** for WPO/deforming meshes (flag/cloth).
+
+## 6.6 Visual verification
+1. `SceneTools.add_to_scene_from_asset` with `BP_<BuildingName>`, a temp name (e.g. `TMP_<Short>_Preview`), and `snap_to_ground=True`.
+2. Check that the actor Z ≈ ground + CapsuleHalfHeight.
+3. `EditorAppToolset.CaptureViewport` from the front (camera on the −X side looking +X), saved with `write_to_file`. Decode the base64 `"data"` to PNG and view it.
+4. Confirm: the body sits on the ground, the front faces the camera, each part is exactly in place (doors in the frame, wheels on their hubs, the dish on its stand, the flag on its pole).
+5. `SceneTools.remove_from_scene` on the temp actor. Don't save the level.
+6. The user then play-tests: units path around the building with ~70 cm clearance, closed doors block, open doors let units through, clicks hit only near the building.
+
+## 6.7 Final report to the user
+- the mesh list with sizes, plus any import suffixes
+- texture/material fixes (master material, reparented MIs, sRGB changes)
+- the capsule values, body ISM transform, and part list with transforms and collision settings
+- `AdditionalISMNames`, `bUseSkeletalMovement = false`, Nanite status
+- the screenshot
+- **animation axes** for later work, in actor space after BodyYaw = +90:
+  - sliding doors slide along actor ±Y (mesh X)
+  - wheels spin around actor X (mesh Y)
+  - a dish/turret yaws around its own Z → candidate for `YawChaseISMName`
+- follow-ups: the healthbar/Niagara heights for a tall building, the capsule radius vs footprint, and checking the sockets in the Static Mesh editor
+
+---
+
+# Pitfalls Seen So Far
+
+**Blender**
+- Vertex-only scans miss large flat faces → use BVH raycasts.
+- The first circle-center estimate can be off → use a robust rim fit.
+- Boolean caps get material 0 + zero UVs → detect and re-texture from the nearest face.
+- Deleting the black layer behind a door makes the interior see-through → add an inward-facing interior copy.
+- A cleanup filter can delete newly added geometry (e.g. a flag pole) → re-check after each cleanup.
+- Leftover test rotations on parts → reset them to 0 before export.
+- Parts tiny in Unreal with Bake Meshes OFF → source was in meters. Fix per **§2.1** (cm units, scale mesh data + child locations, object scale 1, `FBX_SCALE_UNITS`). Proven.
+- Don't export the building smaller "for wiggle room" → resize in Unreal with the **actor** scale instead (§2.1).
+
+**Collision**
+- Boxes placed from rough estimates ended up **inside** the walls → units scraped and clipped. Always measure the ground-band wall line and pad outward (§3.2).
+- Padding of 200 cm and 100 cm made the hole around the building too big → **70 cm** is the approved value.
+- Upper/roof/tower boxes made clicks hit the building far from the mesh → **ground boxes only**.
+- Forgetting the door corridor blocks the doorway; forgetting door collision lets units drive through closed doors → corridor in the UCX layout + door ISMs on **BlockAll**.
+
+**Unreal / MCP**
+- Interchange Phong MIs → reparent to a PBR master.
+- MCP scripts: an unreadable property error swallows the output; `run()` must return a dict.
+- The capsule radius is clamped to the half-height.
+- After reimporting collision, the editor navmesh may need **Build Paths**.
