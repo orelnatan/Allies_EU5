@@ -1,0 +1,44 @@
+---
+name: plugin-cpp
+description: Safely changing the RTSUnitTemplate plugin's C++ code — where code lives, how the user's fork and upstream are set up, how to build (Live Coding vs full rebuild), coding conventions, and keeping changes mergeable with future template updates. Use for any C++ change, compile error, or template update/merge.
+---
+
+# Changing the plugin C++
+
+## Repo setup (important)
+- The **game repo ignores `/Plugins/`**. The plugin source is its **own git repo** at `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/`:
+  - `origin` = the user's fork, `github.com/orelnatan/RTSUnitTemplate`
+  - `upstream` = the original, `github.com/SilvanTeufel/RTSUnitTemplate`
+- So C++ changes are committed **in the plugin repo** (`git -C "Plugins/RTSRPGUn5ea1cf63ca70V9/Source" ...`), not the game repo. Commit or push only when the user asks.
+- Template updates = `git fetch upstream` + merge into the fork (done before, e.g. "Merge upstream/main"). Keep our diffs small so merges stay easy.
+- `.uplugin` and `Config/` sit **outside** `Source/`, so they are not in either repo. Mention it if a change touches them.
+
+## Where code lives
+- Module `RTSUnitTemplate` (Runtime): `Source/RTSUnitTemplate/Public/<Area>/*.h`, `Private/<Area>/*.cpp`, `RTSUnitTemplate.Build.cs`.
+- Module `RTSUnitTemplateTests` (DeveloperTool).
+- Areas: Actors, Animations, Characters (Unit, Camera), Controller, Core, GAS, Hud, Mass (States, Replication, Avoidance, …), Save, System, Subsystems, Widgets. Use the `rts-template` skill to find the right class.
+
+## Rules for a change
+1. **Prefer Blueprint.** Touch C++ only for what Blueprint can't do: performance, Mass processors, new UPROPERTY/UFUNCTION exposure, engine-level behavior.
+2. **Smallest diff that works.** Don't reformat or reorder existing code, because that creates merge conflicts with upstream.
+3. Prefer **extension points**: `UPROPERTY(EditAnywhere, BlueprintReadWrite)` toggles that default to the old behavior, `BlueprintNativeEvent`/`BlueprintImplementableEvent` hooks, or a subclass, over rewriting template logic.
+4. Mark our edits with a comment `// Allies:` and a short reason, so they are easy to find during merges.
+5. Respect multiplayer: server-authoritative changes, `Replicated`/`ReplicatedUsing`, `Server`/`NetMulticast` RPCs as the surrounding code does.
+6. Mass code: follow the existing processor/fragment/tag patterns in `Mass/`. Mind processor execution order and game-thread vs worker-thread access.
+
+## Building
+- Engine: `C:\Program Files\Epic Games\UE_5.8\`. The game project is Blueprint-only, so the plugin is the only C++.
+- **Live Coding** (editor open, `Ctrl+Alt+F11`): fine for `.cpp` body changes. The user has used it (patch_N DLLs in `Binaries/Win64`).
+- **Full rebuild needed** for header changes (new UPROPERTY/UFUNCTION, new classes, changed structs/reflection): close the editor, then build:
+  ```
+  "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" AlliesEditor Win64 Development -Project="C:\Users\Orel Natan\Documents\Unreal Projects\Allies\Allies.uproject" -WaitMutex
+  ```
+  ⚠ Not yet verified for this BP-only project (the target may need to be `UnrealEditor`). If it fails, the fallback is reopening the `.uproject`, which offers to rebuild missing modules. Record what worked here.
+- After building: open the editor, check the Output Log for errors, then test in PIE.
+- Never edit `Binaries/` or `Intermediate/`.
+
+## Reporting
+For each change, tell the user: the files and functions touched, why, whether it needs a full rebuild or just Live Coding, how to test it, and the suggested commit message for the plugin repo.
+
+## Lessons log (append after real tasks)
+- (empty)

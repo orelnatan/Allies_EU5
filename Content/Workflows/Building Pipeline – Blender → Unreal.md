@@ -52,6 +52,22 @@
 - Rotations also flip handedness. Convert a Blender world matrix `R` to Unreal with `R_ue = S·R·S` where `S = diag(1,−1,1)`, then extract the rotator (Yaw = atan2(X.y, X.x), Pitch = atan2(X.z, |X.xy|), Roll per `FMatrix::Rotator`).
 - The RTS camera default is `SpringArmRotator = (-50, 0, 0)` → camera looks toward **+X**. To make the building's front face the camera, rotate the body **yaw +90°** in the Blueprint (front +Y → −X). Check `CameraBase.h` if this ever changes.
 
+## 0.4 Building budget (agreed 2026-12-05)
+Choose the Tripo generation **before** segmentation, so the work is never done twice. Design target: 8-army skirmish, 15–20 buildings per army.
+
+| | Target | Ceiling |
+|---|---|---|
+| Triangles (trg, counted in Blender) | **70–100K** | ~150K, hero buildings only |
+| Textures | **4K PBR**: BaseColor, Normal, Roughness/Metallic (pack into one ORM in Unreal when possible) | — |
+| Nanite | On for rigid parts | Off for flags/cloth (WPO) |
+| Collision | Simple UCX boxes (STEP 3) | — |
+
+- **Keep 4K, don't drop to 2K.** Unreal texture streaming loads lower mips for distant buildings automatically. If video memory ever runs short, lower Max Texture Size in Unreal; don't regenerate the model.
+- Check that the generation has **all PBR maps**. A Tripo export with only BaseColor + Normal looks flat and washed out.
+- Tripo's quoted trg count can differ from Blender's (a "73K" export measured 83.8K). Trust the Blender count.
+- **Damage states** (Light/Heavy/Wreck) may be lighter than the pristine mesh, and should reuse the pristine textures where possible.
+- **Exception: US Command Center** stays at 4K / ~182K trg (segmentation, flag and so on were already done on it). If it ever needs slimming, run Decimate per part in Blender; that keeps UVs, pivots and sockets, so nothing needs redoing.
+
 ---
 
 # STEP 1 – Segmentation (by the user's demands)
@@ -118,8 +134,9 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
    - `unit_settings.system = 'METRIC'`
    - `unit_settings.scale_length = 0.01`
    - `unit_settings.length_unit = 'CENTIMETERS'`
-2. Pick one uniform factor `S` that brings the building to its intended **real in-game size** in cm (check against a reference: vehicle door ≈ 3–4.5 m high, human ≈ 180 cm).
-   - Example: a ~0.92-unit-wide model × `S = 1200` → ≈ 11 m building (≈ 1100 units).
+2. Pick one uniform factor `S` that brings the building to the project's **approved in-game size** in cm, so it looks right at scale **1.0** in Unreal (see the size standard below).
+   - Approved reference: the US Command Center is **≈ 7.8 m wide × 7.4 m deep × 7.5 m tall** (≈ 780 × 735 × 750 units), with a vehicle doorway ≈ 3.1 m high. Size other buildings relative to it.
+   - Example: a ~0.92-unit-wide model × `S = 840` → ≈ 7.8 m building.
    - Measure the body's `dimensions` before and after.
 3. **Scale the mesh data, not the objects**, so every object keeps scale 1 and every pivot stays correct:
    - For every mesh in the hierarchy (body, parts, UCX boxes, plus the hidden backup), apply `mesh.transform(Matrix.Scale(S, 4))`, once per unique mesh datablock.
@@ -129,13 +146,19 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 4. Increase the viewport clip range so the big model is visible (`clip_start = 1`, `clip_end = 1e6`).
 5. Put the building's **ground contact at Z = 0**, roughly centered on X/Y, body origin at (0, 0, 0).
 
-**Size rule:** export at the **real in-game size with every scale = 1**. Do **not** export smaller to "leave room": the template multiplies every ISM part by the **actor's scale** (`FinalTransform = Instance.CurrentRelativeTransform * BaseTransform`, where `BaseTransform` carries the actor scale; see `MassUnitPlacementProcessor.cpp` and `UnitVisualManager.cpp`). So the building can be scaled up or down in Unreal by setting the **actor** scale (e.g. 0.8 or 1.2), and all parts and their offsets scale together. **Never** resize the building by scaling individual ISM components (their offsets don't scale). Scaling a single part around its own pivot (e.g. a flag at 0.7) is fine.
+**Size standard (the new "1.0"):** the first building (US Command Center) was exported ~11 m wide and then scaled to **0.7** in Unreal, and that 0.7 result is the approved look from the RTS camera. **That size is now 1.0:** export every building from Blender at that size (≈ 0.7 of "real life"), so it comes into Unreal at **scale 1.0 with every scale = 1**, and the Blueprint needs no resizing.
+
+**Resizing later in Unreal (if needed):** don't rely on the actor scale. Finished buildings are spawned with a fixed transform (`SpawnSingleUnit` in `UnitStateProcessor.cpp`), so scaling a placed actor doesn't carry over to newly built ones. Instead scale **inside the Blueprint**, all components together, by the same factor `K`:
+- every ISM component (`ISMComponent` + all `AdditionalISMNames` parts): `RelativeLocation × K` and `RelativeScale3D × K` (the parts shrink toward the actor center and stay assembled)
+- the capsule: `CapsuleRadius × K` first, then `CapsuleHalfHeight × K` (the half-height is clamped to ≥ the radius, so set the radius first or set the half-height twice). Body Z must stay = −half-height.
+- Collision, navmesh padding, door collision and sockets come from the meshes, so they scale automatically.
+- **Never** scale only some components, or scale components without scaling their locations.
 
 Reference script (Blender MCP):
 ```python
 import bpy
 from mathutils import Matrix
-S = 1200.0                                   # choose per building
+S = 840.0                                    # choose per building (target ≈ the size standard)
 sc = bpy.context.scene
 sc.unit_settings.system = 'METRIC'
 sc.unit_settings.scale_length = 0.01
@@ -196,20 +219,20 @@ SM_<Short>_Body              (root, origin 0,0,0)
 
 ## 3.2 The approved collision layout (use this for every building)
 - **Only ground-level boxes. No upper/roof/tower boxes.**
-- **Padding: 70 cm** outward from the real wall line on every side. This is the tested, approved value (200 cm and 100 cm were too big; tight/inside-the-wall boxes made units scrape and clip).
-- **Height:** from Z = 0 to just above the top of the doorway (≈ 4.4 m on a ~4.4 m garage door). For buildings without doors use ≈ 4–4.5 m, or whatever covers the tallest vehicle.
-- **Measure the wall line from the mesh, not from the overall bounds:** take the body vertices in the ground band (Z < ~300 cm) and use their min/max X/Y. Overall bounds include roof overhangs, dishes, flags, etc.
+- **Padding: 50 cm** outward from the real wall line on every side (at the size standard of §2.1). This is the tested, approved value: it was tuned as 70 cm on the original 1.0 model and then scaled by 0.7 (200 cm and 100 cm were too big; tight/inside-the-wall boxes made units scrape and clip).
+- **Height:** from Z = 0 to just above the top of the doorway (≈ 3.1 m on a ~3.1 m vehicle door). For buildings without doors use ≈ 3–3.2 m, or whatever covers the tallest vehicle.
+- **Measure the wall line from the mesh, not from the overall bounds:** take the body vertices in the ground band (Z below the doorway top, ≈ 0–200 cm) and use their min/max X/Y. Overall bounds include roof overhangs, dishes, flags, etc.
 - Boxes are axis-aligned, 8 verts each, convex, named `UCX_SM_<Short>_Body_NN`, parented to the body (Keep Transform), display as wire, hidden in render.
 
 ### Case A – building with doors that let units in/out (by user demand)
 Leave a **door corridor**: the doorway width (jamb to jamb) stays open from the front edge of the padding all the way into the interior.
 ```
-P = 70
+P = 50
 X0, X1 = wallMinX - P, wallMaxX + P
 Y0, Y1 = wallMinY - P, wallMaxY + P          # front is −Y in Blender
 JL, JR = left jamb X, right jamb X           # doorway edges
 Ybk    = interior back wall Y (front face of the back wall)
-H      = top of doorway (≈ 444)
+H      = top of doorway (≈ 310)
 
 UCX_..._01  left  : (X0, Y0, 0) → (JL, Y1, H)
 UCX_..._02  right : (JR, Y0, 0) → (X1, Y1, H)
@@ -221,7 +244,7 @@ UCX_..._03  back  : (JL, Ybk, 0) → (JR, Y1, H)
 ### Case B – building with no doors / units don't enter (by user demand)
 Wrap the whole footprint in **one box**:
 ```
-UCX_..._01 : (wallMinX - 70, wallMinY - 70, 0) → (wallMaxX + 70, wallMaxY + 70, H)
+UCX_..._01 : (wallMinX - 50, wallMinY - 50, 0) → (wallMaxX + 50, wallMaxY + 50, H)
 ```
 
 Reference script (Case A):
@@ -231,7 +254,7 @@ body = bpy.data.objects['SM_<Short>_Body']
 for o in [o for o in bpy.data.objects if o.name.startswith('UCX_SM_<Short>_Body')]:
     me = o.data; bpy.data.objects.remove(o)
     if me.users == 0: bpy.data.meshes.remove(me)
-P = 70.0
+P = 50.0
 X0, X1, Y0, Y1 = WALL_MIN_X - P, WALL_MAX_X + P, WALL_MIN_Y - P, WALL_MAX_Y + P
 JL, JR, YBK, H = LEFT_JAMB_X, RIGHT_JAMB_X, INTERIOR_BACK_Y, DOOR_TOP_Z
 boxes = [('01', (X0, Y0, 0), (JL, Y1, H)),
@@ -426,7 +449,7 @@ def run():
 3. `EditorAppToolset.CaptureViewport` from the front (camera on the −X side looking +X), saved with `write_to_file`. Decode the base64 `"data"` to PNG and view it.
 4. Confirm: the body sits on the ground, the front faces the camera, each part is exactly in place (doors in the frame, wheels on their hubs, the dish on its stand, the flag on its pole).
 5. `SceneTools.remove_from_scene` on the temp actor. Don't save the level.
-6. The user then play-tests: units path around the building with ~70 cm clearance, closed doors block, open doors let units through, clicks hit only near the building.
+6. The user then play-tests: units path around the building with ~50 cm clearance, closed doors block, open doors let units through, clicks hit only near the building.
 
 ## 6.7 Final report to the user
 - the mesh list with sizes, plus any import suffixes
@@ -452,11 +475,12 @@ def run():
 - A cleanup filter can delete newly added geometry (e.g. a flag pole) → re-check after each cleanup.
 - Leftover test rotations on parts → reset them to 0 before export.
 - Parts tiny in Unreal with Bake Meshes OFF → source was in meters. Fix per **§2.1** (cm units, scale mesh data + child locations, object scale 1, `FBX_SCALE_UNITS`). Proven.
-- Don't export the building smaller "for wiggle room" → resize in Unreal with the **actor** scale instead (§2.1).
+- The first building was exported too large (~11 m) and had to be scaled to 0.7 in Unreal → export at the **size standard** (§2.1) so Unreal scale 1.0 is already correct.
+- Resizing by the actor scale doesn't carry over to newly built buildings → scale all Blueprint components + capsule together (§2.1).
 
 **Collision**
 - Boxes placed from rough estimates ended up **inside** the walls → units scraped and clipped. Always measure the ground-band wall line and pad outward (§3.2).
-- Padding of 200 cm and 100 cm made the hole around the building too big → **70 cm** is the approved value.
+- Padding of 200 cm and 100 cm made the hole around the building too big → **50 cm** at the size standard is the approved value (70 cm on the original oversized model × 0.7).
 - Upper/roof/tower boxes made clicks hit the building far from the mesh → **ground boxes only**.
 - Forgetting the door corridor blocks the doorway; forgetting door collision lets units drive through closed doors → corridor in the UCX layout + door ISMs on **BlockAll**.
 

@@ -1,0 +1,38 @@
+# Allies — project guide for Claude
+
+## Session start (do this first)
+At the start of every session, before answering the user's first request, read
+`Content/Workflows/Template Preffix.md` in full. It is the user's own project brief:
+the game vision and the RTS template it is built on.
+
+## The project
+- **Allies** is a WW2 real-time strategy game in **Unreal Engine 5.8**, Blueprint-first (no C++ `Source/` in the game project).
+- Gameplay inspired by *Generals: Zero Hour*; atmosphere and narrative by *Call of Duty 2*, *CoD: WWII*, *Stalingrad* (2013) and *Fury*.
+- Planned: Allies (USA, Great Britain, Russia) vs. Axis (Germany, Japan); Skirmish, Multiplayer, three campaigns (USA, Russia, GB).
+- Content layout: `Content/Factions/<Faction>/{Buildings,Units}`, `Content/Bases` (shared base classes such as `BP_BuildingBase`, `BP_WorkAreaBase`, `BP_BuildBuildingBase`), `Content/Framework`, `Content/Maps` (DesertMountains, TropicalIsland — World Partition).
+
+## The RTS template (RTSUnitTemplate plugin)
+- Plugin source: `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/`. Hybrid MassAI + Character + Gameplay Ability System, multiplayer-ready. C++ classes are meant to be used as Blueprint parents.
+- **Official docs:** `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md` (~300 KB, too large to read whole). Whenever a task touches a template system (units, buildings, WorkArea, abilities, camera, HUD, fog of war, Mass, etc.), search it with Grep and read the relevant sections before answering or changing anything.
+
+## Workflow docs (`Content/Workflows/`)
+Read the matching doc before doing that kind of task:
+- `Building Pipeline – Blender → Unreal.md`: turning a building model into an RTS building Blueprint
+- `Generate units in TripoAI - Vehicles.md` and `Create units state versions - Vehicles.md`: vehicle pipelines
+- `Template Preffix.md`: project brief (read every session, see above)
+- `Cursor workflow.md`: the user's preferred step-by-step working style
+- `UE 5.8 MCP integration.md`: Unreal MCP setup
+
+## Tools: MCP (configured in `.mcp.json`)
+- **unreal-engine**: Epic's native UE 5.8 MCP server at `http://127.0.0.1:8000/mcp`. The editor must be open with the server running.
+- **blender**: `uvx mcp-for-blender`. Blender (5.2) must be open with the MCP add-on server running.
+- Blender working files live in `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<Building>\`. Texture paths in `.blend` files must be **relative** (`//Textures/...`) so they survive folder renames.
+
+## Project skills (`.claude/skills/`)
+`allies-unreal`, `rts-template`, `plugin-cpp`, `building-pipeline`, `vehicle-pipeline`. They load automatically when a task matches.
+Generic Unreal MCP know-how comes from Epic's plugin `unreal-engine-skills` (installed at user scope; skill `unreal-engine-skills-for-claude-code:unreal-mcp`). Our `allies-unreal` skill adds the project-specific layer on top. After a task succeeds, add new lessons to the matching skill's "Lessons log" (with the user's OK).
+
+## Working rules
+- **Plan first, then wait for the user's go-ahead.** Before changing anything (files, Unreal, Blender, git), explain the plan as a numbered roadmap and wait for an explicit OK. Read-only inspection is fine.
+- Put event-graph work in its own isolated step of the roadmap.
+- MCP changes in Unreal and Blender apply instantly. Say clearly what was changed, and remind the user to save, or not to save, as appropriate.

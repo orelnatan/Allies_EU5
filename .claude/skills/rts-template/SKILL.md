@@ -1,0 +1,50 @@
+---
+name: rts-template
+description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and how the Allies project builds on it — which C++ class, project base Blueprint, wiki section and source file belong to each system (units, buildings, WorkArea/construction, abilities, workers/resources, camera, HUD, fog of war, Mass states, save, teams). Use whenever a task touches template behavior or a project Blueprint derived from it.
+---
+
+# RTSUnitTemplate in the Allies project
+
+- Plugin: `Plugins/RTSRPGUn5ea1cf63ca70V9/` (v6.7.6, module `RTSUnitTemplate`, Runtime). C++ headers in `Source/RTSUnitTemplate/Public/<Area>/`, implementations in `Private/<Area>/`.
+- Blueprint-first: C++ classes are parents and the project subclasses them in Blueprint. **Change behavior in Blueprint first. Use C++ only when Blueprint can't do it** (then use the `plugin-cpp` skill).
+- Wiki (official docs, ~300 KB, ~7000 lines): `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md`. **Never read it whole.** Grep for the class name (e.g. `### **AWorkArea**`) and read that section with Read offset/limit. The source `.h` is often more precise than the wiki.
+
+## Project base classes (`/Game/Bases`, `/Game/Framework`)
+| Project Blueprint | C++ parent | Role |
+|---|---|---|
+| `BP_BuildingBase` | `ABuildingBase` | all buildings (`BP_US_Command_Center`, …) |
+| `BP_WorkAreaBase` | `AWorkArea` | build site / ghost placed by the dozer (`BP_WorkArea_<Building>`) |
+| `BP_BuildBuildingBase` | `UGameplayAbilityBase` | build ability: checks cost, spawns a draggable WorkArea (`GA_Build_<Building>` reparented to it) |
+| `BP_ConstructionUnitBase` | `AConstructionUnit` | what rises during construction |
+| `BP_VehicleUnitBase`, `BP_InfantryUnitBase`, `BP_AirUnitBase`, `BP_NavalUnitBase`, `BP_DeployableUnitBase` | `AUnitBase` (verify per class) | unit families |
+| `BP_ProjectileBase` | `AProjectile` | projectiles |
+| `BP_RTSGameMode`, `BP_RTSGameState`, `BP_RTSPlayerController`, `BP_RTSCameraPawn`, `BP_RTSHudDrawer`, `BP_RTSFowActor`, `BP_RTSMinimapActor`, `BP_RTSPlayerStart` | template GameMode/State/Controller/Camera/HUD/FogActor/MinimapActor/PlayerStart | framework |
+
+Per building (`/Game/Factions/<F>/Buildings/<B>/`): `BP_<B>`, `BP_WorkArea_<B>`, `GA_Build_<B>`, `GE_<B>Defaults`, `<B>_Thumbnail`.
+Check a parent live with `BlueprintTools.get_parent`.
+
+## Unit class chain (C++)
+`AUnitBase` ← … `AGASUnit`, `ALevelUnit`, `AAbilityUnit`, `AMassUnitBase`, `APerformanceUnit`, `AWorkingUnitBase` → `ABuildingBase`, `AConstructionUnit`, `ATransportUnit`, `AHealingUnit`, `ASpeakingUnit`. Header folder: `Public/Characters/Unit/`.
+
+## System → where to look
+| System | Wiki section (grep the heading) | Source |
+|---|---|---|
+| Buildings, ISM mode (`bUseSkeletalMovement`, `AdditionalISMNames`, `YawChaseISMName`) | `ABuildingBase`, `Mass Building States` | `Characters/Unit/BuildingBase.h`, `Mass/MassUnitPlacementProcessor` |
+| Build sites, ghost placement, construction | `AWorkArea`, `AConstructionUnit`, `Mass Worker States` (`UBuildStateProcessor`, `UGoToBuildStateProcessor`) | `Actors/WorkArea.h` |
+| Workers, resources, economy | `AWorkResource`, `AWorkingUnitBase`, `AResourceGameMode`, `UResourceAttributeSet`, `FBuildingCost` | `Actors/WorkResource.h`, `GAS/ResourceAttributeSet.h` |
+| Abilities, attributes, costs | `GAS Module`, `UGameplayAbilityBase`, `UAttributeSetBase`, `FAbilityCostData` | `GAS/` |
+| Unit AI states (idle, chase, attack, patrol, death) | `Mass States Technical Documentation` | `Mass/States/` |
+| Movement, avoidance, formation, replication | `Mass Avoidance`, `Mass Replication`, `Mass Module` | `Mass/` |
+| Camera | `Camera System: Technical Deep Dive`, `ACameraBase`, `AExtendedCameraBase` | `Characters/Camera/` |
+| Selection, input, commands | `RTS Player Controller`, `AControllerBase`, `ACustomControllerBase` | `Controller/` |
+| HUD, selection box | `HUD Technical Deep-Dive` | `Hud/HUDBase.h` |
+| Fog of war, minimap | `AFogActor`, `AMinimapActor` | `Actors/FogActor.h` |
+| Teams | `UPlayerTeamSubsystem` | `System/PlayerTeamSubsystem.h` |
+| Save/load | `RTS Save System` | `Save/`, `System/GameSaveSubsystem.h` |
+| Widgets | `Widgets Technical Documentation` | `Widgets/` |
+| Projectiles | `AProjectile`, `Mass Projectile Module` | `Actors/Projectile.h`, `Mass/Projectile/` |
+
+## Known behavior (append as learned)
+- ISM-mode buildings: the runtime ignores the Blueprint component hierarchy. Moving parts are sibling ISM components listed in `AdditionalISMNames`. `FinalTransform = Instance.CurrentRelativeTransform * BaseTransform`.
+- Ground alignment places the actor at ground + `CapsuleHalfHeight`. The capsule radius drives footprint, snapping and attack range.
+- The fork already has "Generals-style build sites" (refuse on enemies, evacuate friendlies, block the site), from fork commit `2d896c09`.

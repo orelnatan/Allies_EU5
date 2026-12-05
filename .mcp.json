@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "unreal-engine": {
+      "type": "http",
+      "url": "http://127.0.0.1:8000/mcp"
+    },
+    "blender": {
+      "type": "stdio",
+      "command": "C:\\Users\\Orel Natan\\AppData\\Local\\Microsoft\\WinGet\\Links\\uvx.EXE",
+      "args": ["mcp-for-blender"]
+    }
+  }
+}
