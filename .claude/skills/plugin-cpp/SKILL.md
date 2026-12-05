@@ -9,7 +9,8 @@ description: Safely changing the RTSUnitTemplate plugin's C++ code — where cod
 - The **game repo ignores `/Plugins/`**. The plugin source is its **own git repo** at `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/`:
   - `origin` = the user's fork, `github.com/orelnatan/RTSUnitTemplate`
   - `upstream` = the original, `github.com/SilvanTeufel/RTSUnitTemplate`
-- So C++ changes are committed **in the plugin repo** (`git -C "Plugins/RTSRPGUn5ea1cf63ca70V9/Source" ...`), not the game repo. Commit or push only when the user asks.
+- So C++ changes are committed **in the plugin repo** (`git -C "Plugins/RTSRPGUn5ea1cf63ca70V9/Source" ...`), not the game repo.
+- **Rule: never commit or push yourself.** Only give the commit message (one per repo when both changed); the user commits and pushes by hand. Creating a feature branch is fine.
 - Template updates = `git fetch upstream` + merge into the fork (done before, e.g. "Merge upstream/main"). Keep our diffs small so merges stay easy.
 - `.uplugin` and `Config/` sit **outside** `Source/`, so they are not in either repo. Mention it if a change touches them.
 
@@ -27,13 +28,13 @@ description: Safely changing the RTSUnitTemplate plugin's C++ code — where cod
 6. Mass code: follow the existing processor/fragment/tag patterns in `Mass/`. Mind processor execution order and game-thread vs worker-thread access.
 
 ## Building
+- **Rule: never run Live Coding or a build yourself.** After a C++ change, tell the user which one is needed and wait for them to report the result.
 - Engine: `C:\Program Files\Epic Games\UE_5.8\`. The game project is Blueprint-only, so the plugin is the only C++.
-- **Live Coding** (editor open, `Ctrl+Alt+F11`): fine for `.cpp` body changes. The user has used it (patch_N DLLs in `Binaries/Win64`).
-- **Full rebuild needed** for header changes (new UPROPERTY/UFUNCTION, new classes, changed structs/reflection): close the editor, then build:
+- **Live Coding** (editor open, `Ctrl+Alt+F11`, run by the user): fine for `.cpp` body changes.
+- **Full rebuild needed** for header changes (new UPROPERTY/UFUNCTION, new classes, changed structs/reflection): the user closes the editor and runs (verified 2026-12-05, PowerShell):
   ```
-  "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" AlliesEditor Win64 Development -Project="C:\Users\Orel Natan\Documents\Unreal Projects\Allies\Allies.uproject" -WaitMutex
+  & "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" AlliesEditor Win64 Development "-Project=c:\Users\Orel Natan\Documents\Unreal Projects\Allies\Allies.uproject" -WaitMutex
   ```
-  ⚠ Not yet verified for this BP-only project (the target may need to be `UnrealEditor`). If it fails, the fallback is reopening the `.uproject`, which offers to rebuild missing modules. Record what worked here.
 - After building: open the editor, check the Output Log for errors, then test in PIE.
 - Never edit `Binaries/` or `Intermediate/`.
 
