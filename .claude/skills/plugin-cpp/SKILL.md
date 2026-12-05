@@ -43,4 +43,5 @@ description: Safely changing the RTSUnitTemplate plugin's C++ code — where cod
 For each change, tell the user: the files and functions touched, why, whether it needs a full rebuild or just Live Coding, how to test it, and the suggested commit message for the plugin repo.
 
 ## Lessons log (append after real tasks)
-- (empty)
+- 2026-12-05: twice, plugin changes only took effect after ANOTHER compile (the editor ran a build without the newest code, although new UPROPERTYs were already visible). After C++ changes prefer the full build with the editor closed, and if PIE shows no effect, suspect the binary first: ask for another closed-editor build before debugging the code.
+- Placement rules (ghost rotation, red ghost on units/buildings/fog, non-walkable site) live in `AWorkArea` (Placement category) and `AExtendedControllerBase`; all toggles default off and are switched on in `BP_WorkAreaBase` + each child work area.

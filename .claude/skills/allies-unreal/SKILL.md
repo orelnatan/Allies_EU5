@@ -64,3 +64,5 @@ def run():
 - Camera `ZoomPosition` = 2500, so placement doesn't zoom into the ground.
 - WorkArea mesh Object Type = WorldDynamic and `BuildZOffset` = 0, otherwise finished buildings float.
 - Ghost materials: Masked + DitherTemporalAA (Nanite keeps detail, TSR keeps it sharp). Shared runtime ghost MIs live in `Content/Assets/GhostDragMaterails`.
+- `ObjectTools.set_properties` on a parent Blueprint's CDO does NOT reach existing child Blueprints (not even after compiling the parent). Set each child CDO too (`search_subclasses` lists loaded children; check disk for unloaded ones).
+- Save MCP edits right away with `AssetTools.save_assets` (only the assets the task touched). An editor restart silently loses unsaved CDO edits; confirm with `is_dirty` before and the file timestamp after.
