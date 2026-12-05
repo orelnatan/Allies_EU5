@@ -10,7 +10,8 @@ description: Safely changing the RTSUnitTemplate plugin's C++ code — where cod
   - `origin` = the user's fork, `github.com/orelnatan/RTSUnitTemplate`
   - `upstream` = the original, `github.com/SilvanTeufel/RTSUnitTemplate`
 - So C++ changes are committed **in the plugin repo** (`git -C "Plugins/RTSRPGUn5ea1cf63ca70V9/Source" ...`), not the game repo.
-- **Rule: never commit or push yourself.** Only give the commit message (one per repo when both changed); the user commits and pushes by hand. Creating a feature branch is fine.
+- **Rule: never commit or push yourself.** Only give the commit message (one per repo when both changed); the user commits and pushes by hand.
+- **Rule: stay on the default branch** (game repo: `master`, plugin repo: `main`). Never create or switch to another branch unless the user asks for it.
 - Template updates = `git fetch upstream` + merge into the fork (done before, e.g. "Merge upstream/main"). Keep our diffs small so merges stay easy.
 - `.uplugin` and `Config/` sit **outside** `Source/`, so they are not in either repo. Mention it if a change touches them.
 

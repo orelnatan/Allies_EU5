@@ -10,6 +10,7 @@ Generic MCP usage (tool discovery via `list_toolsets` / `describe_toolset` / `ca
 ## Ground rules
 - **Plan first, wait for the user's OK** before any change (see CLAUDE.md). Inspection is free.
 - **Never commit or push yourself** (game repo or plugin repo). Give a short commit message per repo; the user commits and pushes by hand.
+- **Work only on the default branch** (game repo: `master`, plugin repo: `main`). Never create or switch branches unless the user asks.
 - **Never run Live Coding or a build yourself.** Say which one is needed (Live Coding for `.cpp`-only, full build with the editor closed for headers) and wait for the user to report back. See the `plugin-cpp` skill.
 - Epic's safety rules apply:
   - Have the user **save before a bulk change**, because MCP edits are not always undoable.
