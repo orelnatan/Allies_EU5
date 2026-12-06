@@ -34,7 +34,14 @@ BlueprintTools (`editor_toolset.toolsets.blueprint.BlueprintTools`) reads and wr
    - **Bind a node's output once and reuse it.** Every call creates a new node.
    - Multi-exec / latent nodes use named continuations `(:OnComplete ...)`. Casts: `(bind x (Utilities|Casting|CastToY :Object o) (:then ...) (:CastFailed))`.
 4. `write_graph_dsl {graph, code}` populates the graph **and compiles**.
-   ⚠ Not yet verified whether it replaces or appends to existing nodes: test on a scratch function the first time and record the answer here.
+   - Verified 2026-12-06: writing `(event EventBeginPlay ...)` **reuses** the existing event node and **replaces** its chain (no duplicate event, no orphans left). Writing `(fn Name () ...)` into a function graph replaces its body the same way. Still check with `find_nodes` + `get_node_infos` afterwards.
+   - Empty placeholder events in a graph (e.g. a lone `EventTick`) may disappear after a write; harmless.
+   - Call your own Blueprint functions as `(CallFunction|MyFunction)`. Create the function first (`add_function_graph`) and compile, or its node type ID won't exist yet.
+   - New member variables only show up in `find_node_types` after a compile. **Bool names lose their `b` prefix in node IDs**: `bRiseInitialized` → `Variables|Default|GetRiseInitialized`.
+   - Inherited C++ properties: `Variables|<Category>|Get<Name>` (e.g. `Variables|Construction|GetWorkArea`); another class's property: `Class|<Class>|Get<Name>` (`Class|WorkArea|GetCurrentBuildTime`).
+   - There is no unambiguous **pure** `IsValid` (`Utilities|IsValid` resolves to the exec macro). A multi-exec node **ends the flow** of the enclosing body, so split the logic into small functions (e.g. one `IsValid` per function) instead of chaining code after it.
+   - `read_graph_dsl` output is lossy: getters of other classes can show under a wrong category (`Variables|Character|GetMesh` for the WorkArea's `Mesh`), and a node with two outputs can show as two calls (`GetLocalBounds` Min/Max). Check the real wiring with `get_node_infos` before assuming a bug.
+   - `find_node_types` requires `context_pins` (pass `[]`) when called from a ProgrammaticToolset script.
 5. Small edits without rewriting: `find_nodes`, `create_node`, `connect_pins`, `set_pin_value`, `delete_node`, `arrange_nodes`.
 6. Verify: `compile_blueprint`, then read the graph back, then the Output Log or a PIE test.
 - Prefer new logic in **functions** and keep EventGraph entries thin.
@@ -66,3 +73,10 @@ def run():
 - Ghost materials: Masked + DitherTemporalAA (Nanite keeps detail, TSR keeps it sharp). Shared runtime ghost MIs live in `Content/Assets/GhostDragMaterails`.
 - `ObjectTools.set_properties` on a parent Blueprint's CDO does NOT reach existing child Blueprints (not even after compiling the parent). Set each child CDO too (`search_subclasses` lists loaded children; check disk for unloaded ones).
 - Save MCP edits right away with `AssetTools.save_assets` (only the assets the task touched). An editor restart silently loses unsaved CDO edits; confirm with `is_dirty` before and the file timestamp after.
+- `save_assets` takes `asset_paths` (package paths like `/Game/Bases/BP_X`). **While PIE runs it fails with a misleading "Asset does not exist"**; the log says "The Editor is currently in a play mode". Check `IsPIERunning` first; edits and compiles still apply during PIE, only saving waits.
+- **Child Blueprint components (SCS, inherited from a parent Blueprint):** `ActorTools.get_components` on a child CDO returns the **parent's** template path (`BP_Parent_C:Comp_GEN_VARIABLE`), so `set_properties` on it changes the **parent** for every child. The child's override (InheritableComponentHandler) is not reachable with these tools. Design so children don't need SCS-component overrides (runtime fallback, variables), or ask the user to set it in the Details panel. **Native** components (`CollisionCylinder`, `Healthbar`, `ISMComponent`, …) are fine: `ChildCDO:ComponentName` edits the child only.
+- `CapsuleRadius` is clamped to `CapsuleHalfHeight`: set the half height first, then the radius, and read both back.
+- `set_properties` with a collision profile name doesn't update the `collisionEnabled` enum; set `BodyInstance.collisionEnabled` explicitly.
+- New Blueprints: `BlueprintTools.create(folder, name, asset_type=<parent class _C>)` creates a child of that parent. New widgets: `UMGToolSet.CreateWidgetBlueprint` → `AddWidget` → `ToggleWidgetAsVariable` → `list_properties` → `set_properties` → `CompileWidgetBlueprint`.
+- Live runtime values can be read during PIE: `StartPIE`, `SceneTools.find_actors` (actor_type filter) returns `/Memory/UEDPIE_0_...` paths, then `ObjectTools.get_properties` on the actor or `actor.ComponentName`; `StopPIE` after. Use this to measure instead of guessing (e.g. a component's runtime scale).
+- `compile_blueprint` with `warnings_as_errors: true` is the quickest full check after graph edits; in a script wrap it in `try` to get the message.

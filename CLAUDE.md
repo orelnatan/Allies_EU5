@@ -29,7 +29,7 @@ Read the matching doc before doing that kind of task:
 - Blender working files live in `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<Building>\`. Texture paths in `.blend` files must be **relative** (`//Textures/...`) so they survive folder renames.
 
 ## Project skills (`.claude/skills/`)
-`allies-unreal`, `rts-template`, `plugin-cpp`, `building-pipeline`, `vehicle-pipeline`. They load automatically when a task matches.
+`allies-unreal`, `rts-template`, `plugin-cpp`, `building-pipeline`, `construction-site`, `vehicle-pipeline`. They load automatically when a task matches.
 Generic Unreal MCP know-how comes from Epic's plugin `unreal-engine-skills` (installed at user scope; skill `unreal-engine-skills-for-claude-code:unreal-mcp`). Our `allies-unreal` skill adds the project-specific layer on top. After a task succeeds, add new lessons to the matching skill's "Lessons log" (with the user's OK).
 
 ## Working rules

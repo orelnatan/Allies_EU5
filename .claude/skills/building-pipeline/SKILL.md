@@ -14,6 +14,7 @@ description: Turning a building 3D model into a working RTS building — Blender
 4. **Step 5 (import) is done by the user.** Give exact import instructions and wait.
 5. Unreal work goes through the `unreal-engine` MCP (see the `allies-unreal` skill). Template rules (ISM mode, `AdditionalISMNames`, capsule) are in the doc §6.4 and the `rts-template` skill.
 6. Finish with the doc's §6.7 report and a screenshot.
+7. **Construction site:** once the building and its work area work, add its rising construction site with the recipe in the `construction-site` skill (`BP_Construction_<B>` child of `BP_ConstructionUnitBase`, set on both `GA_Build_<B>` and `BP_WorkArea_<B>`). Needs the work area's merged ghost mesh (`SM_<B>_Ghost`, one material slot, positioned to match the spawned building) — the site rises that mesh.
 
 ## Paths
 - Blender side: `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<BuildingName>\` (the `.blend`, the `SM_<Building>.fbx`, `Textures\`, `Origin\`).
@@ -25,3 +26,25 @@ description: Turning a building 3D model into a working RTS building — Blender
   `[(i.name, i.filepath, os.path.exists(bpy.path.abspath(i.filepath))) for i in bpy.data.images]`
 - Command Center doors (`SM_CC_Door_L` / `_R`) are sliding panels parented to `SM_CC_Body`, with their pivot at the bottom edge. They meet at X = −36.4. Open = slide ±(their width) along Blender X, which is actor ±Y in Unreal after BodyYaw +90. The original closed positions are stored as the custom property `closed_loc`.
 - In Blender, move parented parts via `matrix_world` (world-space deltas), not `location`.
+
+## Open issue: projectiles and air units hitting buildings (solve when artillery / air units exist)
+Investigated 2026-12-06, deliberately postponed by the user until it can be tested with real artillery, missiles and air units. **Blender needs nothing for this:** keep the current rule (ground-level UCX boxes only, no roof boxes). Roof collision would not help and would break clicks.
+- **How hits work:** template projectiles never touch mesh collision.
+  - Mass projectiles (`MassProjectileImpactProcessor`) test 2D distance against the target's capsule, or its box tagged `BoxCollision` (`FMassAgentCharacteristicsFragment::GetRadiusInDirection`, measured from the actor center). Height is ignored for ground targets.
+  - Actor projectiles (`AProjectile`) overlap the Pawn channel, which means the capsule.
+  - The explosion is placed by `FCollisionUtils::ComputeImpactSurfaceXY` on the box (or capsule) edge facing the shooter. Its height is the shooter's Z for a ground shooter, or the target's center Z for a flying one. **Never on the roof.**
+- **The problem:**
+  - With the current BoxCollision box (a 64 cm cube lifted to (−261, −10.5, 268)) or the capsule (r 164.5), hits register and explode **about 2–3 m inside** the Command Center's walls (≈ 7.8 × 7.3 m). The walls hide the explosion.
+  - The body also sits about 1.24 m off the actor center, toward the door side.
+- **Why the obvious fix fails** (tried and reverted): the BoxCollision box has three jobs:
+  - the navmesh obstacle hole (`AUnitBase::Multicast_RegisterBuildingAsObstacle`);
+  - hover/click picking (`MassActorBindingComponent` hover shapes);
+  - the projectile footprint.
+  Sizing it to the walls made a big no-walk zone, blocked the doors, and caught clicks far from the building. The user's small, lifted box is a deliberate workaround for the first two jobs. **Don't resize it.**
+- **What the template author does (2026-12-06):** in Silvan's sample building (`BP_BuildingBase_Singularian_Antimatter`), the `Box` tagged `BoxCollision` **wraps the whole building**. So the template expects that box to be the full footprint, which makes projectiles hit the walls. It works for him because units don't drive into his buildings. Ours have doors, hence the user's small, lifted box. The user plans to ask Silvan how he handles BoxCollision on a building with doors that units drive through. Check for his answer before building the `ImpactBox` fix.
+- **Planned fix (plugin, opt-in):** a second box with its own tag (e.g. `ImpactBox`), used only for:
+  - the projectile hit test and impact position;
+  - roof-height impacts for top-down hits (artillery arcs, bombers, missiles), using `VisualTopOffset`;
+  - probably also our ghost placement footprint, which currently measures buildings with the small BoxCollision box.
+  Buildings without it keep today's behavior. It's a header change, so the user does a full build.
+- **Must cover:** projectiles (Mass and actor) **and air units**, including a missile that is itself an air unit (e.g. a kamikaze or flying unit that strikes a building). Test that each one explodes on the wall or roof, never inside.

@@ -15,12 +15,12 @@ description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and 
 | `BP_BuildingBase` | `ABuildingBase` | all buildings (`BP_US_Command_Center`, …) |
 | `BP_WorkAreaBase` | `AWorkArea` | build site / ghost placed by the dozer (`BP_WorkArea_<Building>`) |
 | `BP_BuildBuildingBase` | `UGameplayAbilityBase` | build ability: checks cost, spawns a draggable WorkArea (`GA_Build_<Building>` reparented to it) |
-| `BP_ConstructionUnitBase` | `AConstructionUnit` | what rises during construction |
+| `BP_ConstructionUnitBase` | `AConstructionUnit` | construction site that rises with build progress + % label (`BP_Construction_<Building>` children); see the `construction-site` skill |
 | `BP_VehicleUnitBase`, `BP_InfantryUnitBase`, `BP_AirUnitBase`, `BP_NavalUnitBase`, `BP_DeployableUnitBase` | `AUnitBase` (verify per class) | unit families |
 | `BP_ProjectileBase` | `AProjectile` | projectiles |
 | `BP_RTSGameMode`, `BP_RTSGameState`, `BP_RTSPlayerController`, `BP_RTSCameraPawn`, `BP_RTSHudDrawer`, `BP_RTSFowActor`, `BP_RTSMinimapActor`, `BP_RTSPlayerStart` | template GameMode/State/Controller/Camera/HUD/FogActor/MinimapActor/PlayerStart | framework |
 
-Per building (`/Game/Factions/<F>/Buildings/<B>/`): `BP_<B>`, `BP_WorkArea_<B>`, `GA_Build_<B>`, `GE_<B>Defaults`, `<B>_Thumbnail`.
+Per building (`/Game/Factions/<F>/Buildings/<B>/`): `BP_<B>`, `BP_WorkArea_<B>`, `GA_Build_<B>`, `GE_<B>Defaults`, `<B>_Thumbnail`, and once it has a site `BP_Construction_<B>`.
 Check a parent live with `BlueprintTools.get_parent`.
 
 ## Unit class chain (C++)
@@ -48,3 +48,9 @@ Check a parent live with `BlueprintTools.get_parent`.
 - ISM-mode buildings: the runtime ignores the Blueprint component hierarchy. Moving parts are sibling ISM components listed in `AdditionalISMNames`. `FinalTransform = Instance.CurrentRelativeTransform * BaseTransform`.
 - Ground alignment places the actor at ground + `CapsuleHalfHeight`. The capsule radius drives footprint, snapping and attack range.
 - The fork already has "Generals-style build sites" (refuse on enemies, evacuate friendlies, block the site), from fork commit `2d896c09`.
+- **Every unit Blueprint registers itself with Mass in its BeginPlay:** `SetupMassOnActor` (units, e.g. `BP_VehicleUnitBase`, after `SetCharacterVisibility(true)`) or `SetupMassOnBuilding` (buildings, construction sites). Units are spawned invisible and only Mass makes them visible — a Blueprint missing this call stays invisible and gets no health bar.
+- A build ability's `ConstructionUnitClass` overrides the WorkArea's (`WorkingUnitBase.cpp` ~625). Construction-site details (spawn at 5–10 %, fit scale, centring, ghost hiding, HUD footprint) are in the `construction-site` skill.
+- `AConstructionUnit` disables actor tick in C++ — drive Blueprint logic on construction sites with a looping timer.
+- Health bars are drawn by the HUD (`AHUDBase`, `bEnableHealthBars` on `BP_RTSHudDrawer`), not by the `Healthbar` widget component (which has no widget class on any project unit). Per-type styles: `Building/Construction/Flying/GroundHealthBarSettings`; size ∝ the unit's footprint (Mass box extent if a `BoxCollision` box exists, else capsule radius).
+- Mass captures a tagged `BoxCollision` box **scaled** (`GetScaledBoxExtent`). Some template code (and comments) still assume unscaled; our Command Center box is a 64 cm cube scaled 6.57 × 5.23 × 0.86, so check scale whenever a box-based size looks wrong.
+- The control bar shows the selected unit's `UnitIcon`.
