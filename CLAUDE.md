@@ -35,4 +35,5 @@ Generic Unreal MCP know-how comes from Epic's plugin `unreal-engine-skills` (ins
 ## Working rules
 - **Plan first, then wait for the user's go-ahead.** Before changing anything (files, Unreal, Blender, git), explain the plan as a numbered roadmap and wait for an explicit OK. Read-only inspection is fine.
 - Put event-graph work in its own isolated step of the roadmap.
+- Blueprint graphs: small reusable functions with thin events, and a 2–3 line human-readable comment on every graph and function (details in the `allies-unreal` skill).
 - MCP changes in Unreal and Blender apply instantly. Say clearly what was changed, and remind the user to save, or not to save, as appropriate.

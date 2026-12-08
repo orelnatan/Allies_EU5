@@ -18,6 +18,7 @@ description: Turning a building 3D model into a working RTS building — Blender
    - create `BP_Construction_<B>` as a child of `BP_ConstructionUnitBase` and set on it the building's capsule, health-bar height and thumbnail, plus `Min/MaxConstructionScale 1` and `RiseFoundationFraction 0.03`;
    - point both `GA_Build_<B>` and `BP_WorkArea_<B>` at it;
    - on `BP_WorkArea_<B>` set `bHideMeshOnBuildStart` and `bSpawnConstructionUnitOnPlacement` to true.
+   - the construction scenery (fence, props, scaffolding, crane) comes automatically and sizes itself to the building's ghost mesh, so a clean, correctly placed `SM_<B>_Ghost` matters for it too.
    
    It needs the work area's merged ghost mesh (`SM_<B>_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** export the ghost as one merged mesh whose pivot and placement match the finished building.
 

@@ -1,13 +1,13 @@
 ---
 name: construction-site
-description: Zero Hour-style construction sites in Allies — the site appears at placement (0 %, foundation visible), the building rises out of the ground with a 0–100% label while a dozer builds it, and the site survives its dozer. How the template's AConstructionUnit/WorkArea flow works, our plugin changes (spawn at placement, AI cleanup, dozer stop), how BP_ConstructionUnitBase drives the rise, the per-building recipe for adding a site to any new building, and every pitfall found in Phases 1–2. Use when adding a construction site to a building, debugging an invisible/misplaced site, a ghost that reappears, a wrong health bar or thumbnail on a site, a dozer that misbehaves around a site, or planning Phase 3 (scenery) / Phase 4 (other buildings).
+description: Zero Hour-style construction sites in Allies — the site appears at placement (0 %, foundation visible), the building rises out of the ground with a 0–100% label while a dozer builds it, the site survives its dozer, and generic scenery (fence, props, scaffolding, animated crane) sizes itself to any building, rises and sinks. How the template's AConstructionUnit/WorkArea flow works, our plugin changes (spawn at placement, AI cleanup, dozer stop), how BP_ConstructionUnitBase drives the rise and BP_ConstructionSceneryBase, the per-building recipe for adding a site to any new building, and every pitfall found in Phases 1–3a. Use when adding a construction site to a building, debugging an invisible/misplaced site or scenery, a ghost that reappears, a wrong health bar or thumbnail on a site, a dozer that misbehaves around a site, tuning the scenery size, swapping in real scenery meshes (3b), or rolling sites out to other buildings (Phase 4).
 ---
 
-# Construction sites (site at placement, building rises with %)
+# Construction sites (site at placement, building rises with %, scenery)
 
-Phase 1 built 2026-12-06, Phase 2 finished 2026-12-08, both for the US Command Center. Read this whole skill before touching sites; most of it is about template behavior that is invisible from the Blueprints.
+Phase 1 built 2026-12-06, Phase 2 and Phase 3a (placeholder scenery) finished 2026-12-08, all for the US Command Center. Read this whole skill before touching sites; most of it is about template behavior that is invisible from the Blueprints.
 
-## What the player sees (Phases 1 + 2, done)
+## What the player sees (Phases 1, 2, 3a done)
 1. Place the ghost (WorkArea) → the ghost disappears at once and a **0 % site** appears in its place: the bottom 3 % of the building as a foundation, a big "0%" label, health bar, selection ring and the building's thumbnail. It is clickable before the dozer arrives.
 2. The dozer drives over and builds → the building rises with progress.
 3. Dozer stops / leaves / dies → the site and its % stay, the ghost stays hidden. Any dozer sent to the site (select dozer, click the site) resumes from the same %.
@@ -15,6 +15,7 @@ Phase 1 built 2026-12-06, Phase 2 finished 2026-12-08, both for the US Command C
 5. 100 % → the template removes the site and spawns the real building in exactly the spot where the risen mesh stands (near-seamless swap).
 6. Shift-chained placements each get their own 0 % site immediately.
 7. AI: a 0 % site nobody ever builds on is removed with its area and refunded by the AI orphan cleanup.
+8. Scenery (3a, placeholder shapes): at placement a fence (entrance gap on the +X side) and WW2 ground props pop out of the ground (0.6 s). At 5 % scaffolding and a crane rise (1.5 s). The crane swings and its trolley runs only while progress increases (stops ~1 s after the dozer stops). At completion or when the site is killed everything sinks (2 s). It hides with the site in fog of war. One generic scenery fits every building by measuring it — no per-building scenery.
 
 ## How the template flow works (verified in source)
 - **Who decides the site class:** `AWorkArea::ConstructionUnitClass`, BUT the build ability's own `ConstructionUnitClass` **overrides it** when the work area is spawned (`WorkingUnitBase.cpp` ~625). Set it on **both** `GA_Build_<B>` and `BP_WorkArea_<B>`, or the ability's value wins silently.
@@ -62,6 +63,23 @@ Header changes need the full closed-editor build; `.cpp`-only changes work with 
   - `ReadRiseProgress`: `RiseProgress = max(RiseProgress, clamp(CurrentBuildTime / max(BuildTime, 0.001)))` — never goes back.
   - `ApplyConstructionRise`: `RiseMesh` world transform = target with Z − `RiseHeight × (1 − clamp(RiseFoundationFraction)) × (1 − progress)`; `ProgressWidget` at target + half height; text = `round(progress×100) + "%"`.
 - Runs on every machine (timer + replicated WorkArea/progress), so it works in multiplayer without RPCs.
+- **Scenery hookup (3a)** — category "Scenery": variables `Scenery` (object ref to `BP_ConstructionSceneryBase`), `bSceneryTried`, `bSceneryFogVisible` (default true; set on the child too). The only edit to the Phase 1 graph is **one call node** `UpdateScenery` after `ApplyConstructionRise` in `UpdateConstructionRise`.
+  - `UpdateScenery`: once `bRiseInitialized`, spawn once (`SpawnScenery`), then every tick `Scenery.SetProgress(RiseProgress)`.
+  - `SpawnScenery`: skipped on a dedicated server; `SpawnActorFromClass(BP_ConstructionSceneryBase)` at the site transform → `MeasureAndBuild(WorkArea)` → `StartScenery(RiseProgress)` → `SetSceneryVisible(bSceneryFogVisible)`. The class is set on the node (MCP can't create class-reference variables).
+  - `RemoveScenery`: `SinkAndDestroy`, clear the ref; safe to call twice.
+  - `ForwardSceneryFog(bVisible)`: only on change; stores the value for a scenery spawned later.
+  - EventGraph (below the BeginPlay chain): `OnFogVisibilityChanged` → `ForwardSceneryFog`; `IsDead` → `RemoveScenery` (sinks at once when killed); `EndPlay` → `RemoveScenery` (completion and any other removal).
+
+### `BP_ConstructionSceneryBase` (`/Game/Bases`) — one generic scenery for every building
+- Actor, **not replicated** (each machine spawns its own; visuals only), tick off by default (`bCanEverTick` true, `bStartWithTickEnabled` false), every piece NoCollision / no nav / no decals.
+- **Components:** `GroundGroup` (stage A, before 5 %) with ISMs `FencePanels`, `FencePosts`, `Crates`, `Sandbags`, `SteelTubes`, `Planks`, `Bricks`, `Barrels`; `BuildGroup` (stage B, from 5 %) with ISMs `ScaffoldPoles`, `ScaffoldPlanks` and the crane hierarchy `CraneRoot → CraneTower`, `CraneSlew → CraneArm`, `CraneCounterweight`, `CraneTrolley → CraneCable`, `CraneHook` (static meshes). One ISM per piece type = one draw call each. Rise/sink = moving a whole group's Z (underground parts are hidden by the terrain).
+- **Placeholder look (3a):** engine basic shapes (Cube/Cylinder/Sphere, 100 cm, so ISM scale = size/100) with 4 MIs in `/Game/Bases/ConstructionScenery/Placeholders/` (`MI_Placeholder_Wood/Props/Steel/Crane`, parent `BasicShapeMaterial`, `Color` param).
+- **Settings (category "Scenery", instance editable) — current defaults:** `FenceMargin 220`, `FencePanelLength 160`, `FenceHeight 140`, `FenceGapPanels 2`, `ScaffoldModule 200`, `ScaffoldOffset 50`, `CraneHeightFactor 1.2`, `CraneMinHeight 0`, `StageBThreshold 0.05`, `GroundRiseDuration 0.6`, `StageBRiseDuration 1.5`, `SinkDuration 2.0`, `CraneAnimHold 1.0`, `CraneSlewSwing 25`; preview: `bPreviewInEditor`, `PreviewFootHalf (388.35, 367.22, 0)`, `PreviewHeight 772.5` (= CC). Scaffold top = `BuildHeight + 30` (literal in `BuildScaffold`).
+- **API the site calls (the whole contract):** `MeasureAndBuild(WorkArea)`, `StartScenery(StartProgress)`, `SetProgress(NewProgress 0–1)`, `SetSceneryVisible(bVisible)`, `SinkAndDestroy()`.
+- **Layout functions:** `MeasureAndBuild` (WorkArea ghost mesh local bounds × world scale → actor at the mesh location/rotation) → `BuildLayoutFromSize(Center, Half, Height)` → `ClearLayout`, `BuildFence` (`BuildFenceSide` ×4, gap on +X), `BuildProps` (8 clusters via `AddPropCluster` type 0–5, (−X,+Y) corner free), `BuildScaffold`, `BuildCrane` (at (−X,+Y), arm aimed at the centre; stores `CraneHeight`, `CraneArmLength`, `CraneCableLength`, `CraneBaseYaw`). Helpers `AddPiece`, `AddClusterPiece`.
+- **Animation functions:** `StartScenery`, `SetProgress`, `ApplyVisibility` (build group visible only if fog-visible AND stage B), `SetSceneryVisible`, `SinkAndDestroy`, `UpdateAnimation` (from Event Tick; switches tick off when nothing moves).
+- **Editor preview:** tick `bPreviewInEditor` on a placed instance → the construction script builds the layout from the preview size. For checks place a `TMP_` instance, capture, delete it, don't save the level.
+- Every graph has a 2–3 line comment (made with `CommentTools`, see `allies-unreal`).
 
 ### `WBP_ConstructionProgress` (`/Game/UI`)
 One TextBlock `PercentText` (variable): Roboto Bold 28, outline 2 black, shadow (2,2) 60 %, centred.
@@ -79,10 +97,15 @@ Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` 
    - `UnitIcon` = the building's thumbnail (`<B>_Thumbnail`).
    - `bUseSkeletalMovement false` and `ISMComponent` cube 0.01 if they didn't inherit.
    - Leave `RiseMesh` empty — the WorkArea ghost mesh is picked up at runtime.
+   - `bSceneryFogVisible true`, `bSceneryTried false` (scenery variables, verify they inherited).
+   - **Scenery needs nothing else**: the child inherits `UpdateScenery` & co., and the scenery measures the building's ghost mesh by itself.
 3. **Point both at the child:** `GA_Build_<B>.ConstructionUnitClass` and `BP_WorkArea_<B>.ConstructionUnitClass`.
 4. **Work area child:** `bHideMeshOnBuildStart = true` and `bSpawnConstructionUnitOnPlacement = true` on `BP_WorkArea_<B>` (set on the child even though the base has them).
-5. Compile all with `warnings_as_errors`, save exactly these assets, then the user tests in PIE: 0 % site with foundation at placement, ghost gone, site clickable with health bar + thumbnail before the dozer arrives, rises with %, survives a stopped/killed dozer, another dozer resumes, dozer stops if the site is killed on its way, clean swap at 100 %.
-6. If the building's `BoxCollision` box is scaled, the footprint fix already sizes the bar; if the bar still differs, compare the live building's `Box` (scale!) in PIE.
+5. **Scenery preview (optional, before PIE):** place a `TMP_` `BP_ConstructionSceneryBase`, set `PreviewFootHalf` = half the ghost mesh's bounds × scale (X/Y, Z 0) and `PreviewHeight` = its height, tick `bPreviewInEditor`, capture, delete the actor, don't save the level. Check that the fence clears the building and the crane corner (−X,+Y) has room.
+6. Compile all with `warnings_as_errors`, save exactly these assets, then the user tests in PIE: 0 % site with foundation at placement, ghost gone, site clickable with health bar + thumbnail before the dozer arrives, rises with %, survives a stopped/killed dozer, another dozer resumes, dozer stops if the site is killed on its way, clean swap at 100 %; scenery: fence + props at placement, scaffold + crane at 5 %, crane moves only while building, everything sinks at completion and when the site is killed, hidden in fog.
+7. If the building's `BoxCollision` box is scaled, the footprint fix already sizes the bar; if the bar still differs, compare the live building's `Box` (scale!) in PIE.
+
+**Scenery for an unusual building** (very tall, very long, odd crane corner): first try the shared settings. If one building really needs its own values, make a child `BP_ConstructionScenery_<B>` with changed defaults and let the site spawn it: in the editor add a variable `SceneryClass` (Class Reference to `BP_ConstructionSceneryBase`) to `BP_ConstructionUnitBase` by hand (MCP can't create class variables), feed it into `SpawnScenery`'s spawn node, set it per `BP_Construction_<B>`.
 
 ## Pitfalls (each one cost a test round)
 - Site class set only on the WorkArea → the ability's class wins.
@@ -94,13 +117,18 @@ Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` 
 - Spawning a site earlier than the template did opens new windows the template never had to handle: a dozer driving toward a site that can die (→ the GoToBase stop fix), a site whose worker has moved on (→ the Dead-handler guard), an AI site nobody builds (→ the cleanup rule). Check each such window when changing the timing again.
 - An area being destroyed leaves its site standing — any code that removes an area early must remove an untouched site too.
 - A dozer that is "Idle" can still be driving: Idle keeps the last Mass move target. To make a worker stop, call `StopMovement`.
+- Scenery is local and unreplicated on purpose; don't spawn it on the server only (clients would see nothing) and don't spawn it on a dedicated server (no one sees it).
+- The scenery must start from the site's own timer (`UpdateScenery` after `ApplyConstructionRise`), not BeginPlay: the WorkArea reference replicates later on clients.
+- Pure-node re-evaluation: in `UpdateAnimation` each alpha is set, then read back with a fresh getter — a bound pure expression would be recalculated after the set and add the step twice.
+- Template site removal: completion and death both end in `EndPlay`; `IsDead` comes earlier on death, so both call `RemoveScenery`.
 
 ## Known open points
 - After a site dies, the dozer's `BuildArea` can still point at the destroyed area (seen in PIE 2026-12-08); harmless (all checks use `IsValid`), not fixed.
 - A dozer with a resource base would drive home instead of stopping when its site dies (matters once trucks harvest supplies); an opt-in "always stop" switch was proposed.
 
 ## Roadmap
-- **Phase 3 (scenery):** scaffolding, crane, fence, planks. The template destroys the site the moment the building completes, so scenery must be a **separate actor** spawned by the site that rises at start and sinks on its own when the site disappears; per-building layout in `BP_Construction_<B>`. With Phase 2 the scenery can stand from placement (0 %).
-- **Phase 4:** roll out to Barracks, Supply Center, War Factory with the recipe above (each needs its building + work area first).
-- Later: multiplayer test (clients: site at placement, rise, %, ghost hiding), polish.
-- Open question: whether all buildings should share one generic site Blueprint (possible thanks to the WorkArea-mesh fallback) — the per-building child is still needed for capsule, health bar height and thumbnail.
+- **Phase 3a (done 2026-12-08):** generic placeholder scenery, see above.
+- **Phase 3b — art kit:** low-poly WW2 meshes made in Blender (fence panel + post, crate, sandbag, steel tube, plank, brick stack, barrel, scaffold pole + plank, crane tower/arm/counterweight/trolley/cable/hook). Swap = set each ISM / crane component's `StaticMesh` + materials in `BP_ConstructionSceneryBase`; **no logic change** as long as each mesh is modelled at **100 cm per unit size with the pivot at its centre** (like the engine basic shapes it replaces), otherwise adjust `AddPiece`'s scale rule or the per-piece sizes.
+- **Phase 3c:** tune the Command Center's look once the real meshes are in (settings only).
+- **Phase 4:** roll out to Barracks, Supply Center, War Factory with the recipe above (each needs its building + work area first). Sites and scenery come with the recipe.
+- Later: multiplayer test (clients: site at placement, rise, %, ghost hiding, scenery on every client and per-player fog), polish.

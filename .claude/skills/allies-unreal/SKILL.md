@@ -34,7 +34,9 @@ BlueprintTools (`editor_toolset.toolsets.blueprint.BlueprintTools`) reads and wr
    - **Bind a node's output once and reuse it.** Every call creates a new node.
    - Multi-exec / latent nodes use named continuations `(:OnComplete ...)`. Casts: `(bind x (Utilities|Casting|CastToY :Object o) (:then ...) (:CastFailed))`.
 4. `write_graph_dsl {graph, code}` populates the graph **and compiles**.
-   - Verified 2026-12-06: writing `(event EventBeginPlay ...)` **reuses** the existing event node and **replaces** its chain (no duplicate event, no orphans left). Writing `(fn Name () ...)` into a function graph replaces its body the same way. Still check with `find_nodes` + `get_node_infos` afterwards.
+   - Verified 2026-12-06: writing `(event EventBeginPlay ...)` **reuses** the existing event node and **replaces** its chain. Writing only *new* events into an EventGraph leaves the existing chains untouched (2026-12-08).
+   - ⚠ 2026-12-08: **re-writing a function that already has a body can leave the old body behind** as a fully wired but dead copy (only the newest copy hangs off the entry; it never runs, but it is junk). Prefer: get the DSL right in one write; for small fixes use `set_pin_value` / `create_node` + `connect_pins`. After any re-write run the reachability cleanup: walk exec pins from `K2Node_FunctionEntry` plus the data inputs of every reached node, `delete_node` everything else (except `FunctionResult`). Never rewrite an existing hand-made graph of the user's.
+   - `get_node_type_pins` drops a scratch node of that type into the given graph — call it on a new/empty function and clean up, never on a finished graph.
    - Empty placeholder events in a graph (e.g. a lone `EventTick`) may disappear after a write; harmless.
    - Call your own Blueprint functions as `(CallFunction|MyFunction)`. Create the function first (`add_function_graph`) and compile, or its node type ID won't exist yet.
    - New member variables only show up in `find_node_types` after a compile. **Bool names lose their `b` prefix in node IDs**: `bRiseInitialized` → `Variables|Default|GetRiseInitialized`.
@@ -42,9 +44,25 @@ BlueprintTools (`editor_toolset.toolsets.blueprint.BlueprintTools`) reads and wr
    - There is no unambiguous **pure** `IsValid` (`Utilities|IsValid` resolves to the exec macro). A multi-exec node **ends the flow** of the enclosing body, so split the logic into small functions (e.g. one `IsValid` per function) instead of chaining code after it.
    - `read_graph_dsl` output is lossy: getters of other classes can show under a wrong category (`Variables|Character|GetMesh` for the WorkArea's `Mesh`), and a node with two outputs can show as two calls (`GetLocalBounds` Min/Max). Check the real wiring with `get_node_infos` before assuming a bug.
    - `find_node_types` requires `context_pins` (pass `[]`) when called from a ProgrammaticToolset script.
+   - **Own variables in a category** use the category in the ID: `FenceHeight` in "Scenery" → `Variables|Scenery|GetFenceHeight` (default category → `Variables|Default|…`). Re-categorising later doesn't break existing nodes.
+   - **Positional args fill `self` first on target functions**: `(Actor|Tick|SetActorTickEnabled true)` puts `true` into `self` and leaves `bEnabled` false — no error. Pass inputs by name (`:bEnabled true`, `:self sc :NewProgress p`). Variable setters and pure math are safe positionally. Read pin values back with `get_node_infos` (DSL read-back hides defaults).
+   - **Pure nodes re-evaluate on every use**: after `(SetX (+ (GetX) dt))`, read the new value with a fresh `(GetX)` instead of reusing a bound expression, or the step is applied twice.
+   - MCP can't create **class-reference** variables (`add_variable` = primitives/structs, `add_object_variable` = object refs only) and can't change a variable's type; set the class directly on the spawn node or let the user add the variable.
+   - `get_node_type_pins` / `create_node` IDs for another Blueprint's functions: `Class|<BPNameWithoutUnderscores>|<FunctionWithSpacesRemoved>` (e.g. `Class|BPConstructionSceneryBase|MeasureandBuild`).
 5. Small edits without rewriting: `find_nodes`, `create_node`, `connect_pins`, `set_pin_value`, `delete_node`, `arrange_nodes`.
 6. Verify: `compile_blueprint`, then read the graph back, then the Output Log or a PIE test.
-- Prefer new logic in **functions** and keep EventGraph entries thin.
+- **Graph style (the user's standing preference, confirmed 2026-12-08):**
+  - Split logic into **small, reusable functions**, each with one job and a clear name (e.g. `SpawnScenery`, `RemoveScenery`, `ForwardSceneryFog`). Never build one big, complex graph.
+  - EventGraph events stay thin: they only call those functions. Keep new events visually apart from existing chains (`set_node_position` below them).
+  - Hook into an existing function with **one added call node** (`create_node` + `connect_pins`), not by rewriting it.
+  - **Every graph and function gets a 2–3 line comment**, human-readable, written for someone opening it in 3 months: what it does, who calls it, anything non-obvious. Add it with our project tool `allies_toolset.toolsets.comment.CommentTools` (see "Project toolsets" below): `add_comment {graph, text, nodes: [], padding: 40}` wraps the whole graph (MCP requires `nodes` even when empty) and grows the box so the text fits above the nodes; for one event chain in an EventGraph pass `nodes: [{refPath: ...}, ...]`. Use `\n` for line breaks. Check `list_comments` first so nothing is doubled.
+
+## Project toolsets (our own MCP tools)
+- Live in the game repo under `Content/Python/allies_toolset/` (`toolsets/<name>.py`, `tests/test_<name>.py`), registered by `Content/Python/init_unreal.py` at editor startup. Written per Epic's `create-toolset` skill (Python, engine APIs only, no build).
+- **A new or changed tool file only loads after an editor restart** (no MCP tool can reload Python). Ask the user to restart, then check `list_toolsets`.
+- Tests: `AutomationTestToolset.DiscoverTests`, then `RunTestsByFilter "StartsWith:AI.Toolsets.Allies"`.
+- `CommentTools`: `add_comment`, `list_comments`, `get_comment_text`, `set_comment_text`, `set_comment_color`, `remove_comment`.
+- Typing pitfalls (2026-12-08): an optional object list must be `list[unreal.X] = []`, not `list[unreal.X] | None` (the second fails when MCP sends JSON, but passes direct-Python tests, so keep a registry/JSON test). A wrong object type is rejected by Unreal before the tool body runs (`TypeError`), so no manual type checks are needed.
 - Template C++ events (BlueprintImplementableEvent/NativeEvent) appear via `list_compatible_event_functions`.
 
 ## ProgrammaticToolset batch scripts
@@ -87,3 +105,4 @@ def run():
   - With player-driven scenarios (placing, enemy kills), have the user reproduce, keep PIE running and not touch the unit, then read.
 - Graph DSL read-back hides pin values that equal the node default (e.g. `Clamp(Float)` 0/1 shows with one argument). That's not a bug.
 - `compile_blueprint` with `warnings_as_errors: true` is the quickest full check after graph edits; in a script wrap it in `try` to get the message.
+- 2026-12-08, comment boxes: `create_node` with type `||AddComment...` does create an `EdGraphNode_Comment` (named `EdGraphNode_Comment_N`; `find_nodes` doesn't list it, and the call errors with "no attribute set_node_pos" although the node exists). Its text, size and position (`NodeComment`, `NodeWidth/Height`, `NodePosX/Y`) can't be set via `ObjectTools`, and `delete_node` refuses it (K2Node only). Function-entry metadata (Description/ToolTip) isn't settable either. So: never use `create_node` for comments; use our `CommentTools` (built the same day on the engine's `BlueprintGraphEditor.add_comment_to_nodes` + `BlueprintEditorLibrary.set_comment_text/color`).
