@@ -79,4 +79,11 @@ def run():
 - `set_properties` with a collision profile name doesn't update the `collisionEnabled` enum; set `BodyInstance.collisionEnabled` explicitly.
 - New Blueprints: `BlueprintTools.create(folder, name, asset_type=<parent class _C>)` creates a child of that parent. New widgets: `UMGToolSet.CreateWidgetBlueprint` → `AddWidget` → `ToggleWidgetAsVariable` → `list_properties` → `set_properties` → `CompileWidgetBlueprint`.
 - Live runtime values can be read during PIE: `StartPIE`, `SceneTools.find_actors` (actor_type filter) returns `/Memory/UEDPIE_0_...` paths, then `ObjectTools.get_properties` on the actor or `actor.ComponentName`; `StopPIE` after. Use this to measure instead of guessing (e.g. a component's runtime scale).
+- PIE runtime checks (verified 2026-12-08):
+  - `SceneTools.find_actors` requires `name`, `tag` and `collision_channels`; pass `''`, `''`, `[]` plus `actor_type`.
+  - `ActorTools` has no `get_transform`. Read `<actor>.CollisionCylinder` `RelativeLocation` instead (it's the root, so this is the world position). Sample it twice to see whether a unit is moving.
+  - Read Mass-unit state from the actor: `UnitState`, `UnitStatePlaceholder`, `BuildArea`, `Base`, `TeamId`.
+  - Read logs with `EditorToolset.LogsToolset.GetLogEntries` (`category: ''`, `pattern` regex).
+  - With player-driven scenarios (placing, enemy kills), have the user reproduce, keep PIE running and not touch the unit, then read.
+- Graph DSL read-back hides pin values that equal the node default (e.g. `Clamp(Float)` 0/1 shows with one argument). That's not a bug.
 - `compile_blueprint` with `warnings_as_errors: true` is the quickest full check after graph edits; in a script wrap it in `try` to get the message.

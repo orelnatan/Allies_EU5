@@ -14,7 +14,12 @@ description: Turning a building 3D model into a working RTS building — Blender
 4. **Step 5 (import) is done by the user.** Give exact import instructions and wait.
 5. Unreal work goes through the `unreal-engine` MCP (see the `allies-unreal` skill). Template rules (ISM mode, `AdditionalISMNames`, capsule) are in the doc §6.4 and the `rts-template` skill.
 6. Finish with the doc's §6.7 report and a screenshot.
-7. **Construction site:** once the building and its work area work, add its rising construction site with the recipe in the `construction-site` skill (`BP_Construction_<B>` child of `BP_ConstructionUnitBase`, set on both `GA_Build_<B>` and `BP_WorkArea_<B>`). Needs the work area's merged ghost mesh (`SM_<B>_Ghost`, one material slot, positioned to match the spawned building) — the site rises that mesh.
+7. **Construction site (every building gets one):** once the building and its work area work, follow the recipe in the `construction-site` skill. In short:
+   - create `BP_Construction_<B>` as a child of `BP_ConstructionUnitBase` and set on it the building's capsule, health-bar height and thumbnail, plus `Min/MaxConstructionScale 1` and `RiseFoundationFraction 0.03`;
+   - point both `GA_Build_<B>` and `BP_WorkArea_<B>` at it;
+   - on `BP_WorkArea_<B>` set `bHideMeshOnBuildStart` and `bSpawnConstructionUnitOnPlacement` to true.
+   
+   It needs the work area's merged ghost mesh (`SM_<B>_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** export the ghost as one merged mesh whose pivot and placement match the finished building.
 
 ## Paths
 - Blender side: `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<BuildingName>\` (the `.blend`, the `SM_<Building>.fbx`, `Textures\`, `Origin\`).

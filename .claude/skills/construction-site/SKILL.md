@@ -1,79 +1,106 @@
 ---
 name: construction-site
-description: Zero Hour-style construction sites in Allies — the building rises out of the ground with a 0–100% label while a dozer builds it. How the template's AConstructionUnit/WorkArea flow works, how our BP_ConstructionUnitBase drives the rise, the per-building recipe for adding a site to any new building, and every pitfall found while building Phase 1. Use when adding a construction site to a building, debugging an invisible/misplaced site, a ghost that reappears, a wrong health bar or thumbnail on a site, or planning Phase 2 (site at placement) / Phase 3 (scenery).
+description: Zero Hour-style construction sites in Allies — the site appears at placement (0 %, foundation visible), the building rises out of the ground with a 0–100% label while a dozer builds it, and the site survives its dozer. How the template's AConstructionUnit/WorkArea flow works, our plugin changes (spawn at placement, AI cleanup, dozer stop), how BP_ConstructionUnitBase drives the rise, the per-building recipe for adding a site to any new building, and every pitfall found in Phases 1–2. Use when adding a construction site to a building, debugging an invisible/misplaced site, a ghost that reappears, a wrong health bar or thumbnail on a site, a dozer that misbehaves around a site, or planning Phase 3 (scenery) / Phase 4 (other buildings).
 ---
 
-# Construction sites (building rises with %)
+# Construction sites (site at placement, building rises with %)
 
-Built 2026-12-06 for the US Command Center (Phase 1). Read this whole skill before touching sites; most of it is about template behavior that is invisible from the Blueprints.
+Phase 1 built 2026-12-06, Phase 2 finished 2026-12-08, both for the US Command Center. Read this whole skill before touching sites; most of it is about template behavior that is invisible from the Blueprints.
 
-## What the player sees (Phase 1, done)
-1. Place the ghost (WorkArea); it waits until the dozer arrives.
-2. Dozer starts building → the ghost hides (`bHideMeshOnBuildStart`).
-3. At **5–10 % progress** the template spawns the construction site → the building appears sunk into the ground with a big "NN%" label in the middle, and rises with progress. Health bar, selection ring and control-bar thumbnail behave like the finished building.
-4. Dozer stops / leaves / dies → the ghost stays hidden, the site and its % stay.
+## What the player sees (Phases 1 + 2, done)
+1. Place the ghost (WorkArea) → the ghost disappears at once and a **0 % site** appears in its place: the bottom 3 % of the building as a foundation, a big "0%" label, health bar, selection ring and the building's thumbnail. It is clickable before the dozer arrives.
+2. The dozer drives over and builds → the building rises with progress.
+3. Dozer stops / leaves / dies → the site and its % stay, the ghost stays hidden. Any dozer sent to the site (select dozer, click the site) resumes from the same %.
+4. Site destroyed while a dozer is on its way → the dozer stops on the spot.
 5. 100 % → the template removes the site and spawns the real building in exactly the spot where the risen mesh stands (near-seamless swap).
-
-Known gaps: the site can't be clicked before the dozer arrives, and between arrival and 5 % there is no site (both fixed by Phase 2).
+6. Shift-chained placements each get their own 0 % site immediately.
+7. AI: a 0 % site nobody ever builds on is removed with its area and refunded by the AI orphan cleanup.
 
 ## How the template flow works (verified in source)
-- **Who decides the site class:** `AWorkArea::ConstructionUnitClass`, BUT the build ability's own `ConstructionUnitClass` **overrides it** when the work area is spawned (`WorkingUnitBase.cpp` ~625: `CurrentDraggedWorkArea->ConstructionUnitClass = ConstructionUnitClass` if set). Set it on **both** `GA_Build_<B>` and `BP_WorkArea_<B>`, or the ability's value wins silently.
-- **Spawn:** `UUnitStateProcessor::HandleWorkerOrBuildingCastProgress` spawns the site once, at 5–10 % progress (`SpawnActorDeferred`, before `FinishSpawning`): copies the building's `DefaultAttributeEffect`, `SeedIndicatorFootprint` (HUD footprint from the building's tagged `BoxCollision` box), `ApplyBuildingFootprintScale`, then a **fit scale** to the WorkArea mesh bounds (`×2 × ScaleConstructionUnit`, then `ClampConstructionScale`), then `FinishSpawning`, then `AConstructionUnit::AlignConstructionToArea` (centres the site's **visible mesh bounds** on the WorkArea pivot and rests their bottom on the ground).
+- **Who decides the site class:** `AWorkArea::ConstructionUnitClass`, BUT the build ability's own `ConstructionUnitClass` **overrides it** when the work area is spawned (`WorkingUnitBase.cpp` ~625). Set it on **both** `GA_Build_<B>` and `BP_WorkArea_<B>`, or the ability's value wins silently.
+- **Spawn code:** `AWorkArea::SpawnConstructionUnit(Builder, Progress)` (moved there by us from `UUnitStateProcessor::HandleWorkerOrBuildingCastProgress`, unchanged). Order: `SpawnActorDeferred` → copy the building's `DefaultAttributeEffect` + investment effects → `SeedIndicatorFootprint` (HUD footprint from the building's tagged `BoxCollision` box) → `ApplyBuildingFootprintScale` → **fit scale** to the WorkArea mesh bounds (`×2 × ScaleConstructionUnit`, then `ClampConstructionScale`) → `FinishSpawning` → `AConstructionUnit::AlignConstructionToArea` (centres the site's **visible mesh bounds** on the WorkArea pivot, bottom on the ground) → animations → health = max(progress, 5 %).
+- **Two callers:**
+  - Template path: the working dozer at 5–10 % progress (`HandleWorkerOrBuildingCastProgress`), only if no site exists yet.
+  - Our path: `AExtendedControllerBase::DropWorkAreaForUnit` at placement, if `bSpawnConstructionUnitOnPlacement` (see Plugin changes).
 - **Blueprint components don't exist yet during the fit** (SCS runs in `FinishSpawning`), so the fit only sees native components and produces arbitrary scales (up to ~8×). We pin the scale with `MinConstructionScale = MaxConstructionScale = 1`.
-- **Progress:** the WorkArea's `CurrentBuildTime / BuildTime`, both replicated; `CurrentBuildTime` is written by the working dozer each tick. The site's health is ramped to the progress fraction by the template.
-- **Visibility:** sites are spawned invisible (`SetCharacterVisibility(false)`) and only become visible through Mass. **A site that never calls `SetupMassOnBuilding` in its BeginPlay stays invisible forever** (this was the original "empty site" bug). `AConstructionUnit::SetCharacterVisibility` also toggles the WorkArea mesh's `bHiddenInGame`.
-- **Ghost hiding:** `AWorkArea::bHideMeshOnBuildStart` hides the ghost via `SetVisibility` when `StartedBuilding` turns true; the template calls `SetStartedBuilding(false)` whenever the worker stops (new order, leaves, dies) and that **shows the ghost again**. Our site re-hides it every timer tick (`HideWorkAreaGhost`).
-- **Ticking is off:** `AConstructionUnit` sets `PrimaryActorTick.bCanEverTick = false` in C++ → drive Blueprint logic with a looping timer, not Event Tick.
-- **Template animations:** non-drone sites get `MulticastStartRotateVisual` / `MulticastStartOscillateVisual` / pulsate at spawn; we zero them (`DefaultRotateDegreesPerSecond 0`, `DefaultOscOffsetA/B 0`, `bPulsateScaleDuringBuild false`).
-- **HUD health bar:** drawn by the HUD (`AHUDBase`, `bEnableHealthBars`), not by the `Healthbar` widget component. Position = site actor location + `ConstructionHealthBarSettings.HeightOffset`; width ∝ footprint radius (`IndicatorFootprintBoxExtent` / `IndicatorFootprintCapsuleRadius`). Settings live on `/Game/Framework/BP_RTSHudDrawer` (Construction and Building settings are currently identical).
+- **Progress:** the WorkArea's `CurrentBuildTime / BuildTime`, both replicated; only a working dozer writes `CurrentBuildTime`, and a new dozer resumes from it. The site's health is ramped to the progress fraction by the template (capped at progress, never below 5 %).
+- **Visibility:** sites are spawned invisible (`SetCharacterVisibility(false)`) and only become visible through Mass. **A site that never calls `SetupMassOnBuilding` in its BeginPlay stays invisible forever** (the original "empty site" bug).
+- **Ghost hiding:** `AWorkArea::bHideMeshOnBuildStart` hides the ghost via `SetVisibility` when `StartedBuilding` turns true; the template calls `SetStartedBuilding(false)` whenever the worker stops and that **shows the ghost again**. Our site re-hides it every timer tick (`HideWorkAreaGhost`) — with the site spawned at placement this hides the ghost immediately.
+- **Survival / cleanup:** human players' areas are never auto-removed. Site dies → the area is destroyed (`WorkArea` Tick + the Dead handler in `UnitStateProcessor`). An area being destroyed does **not** remove its site on its own.
+- **Site death and its dozer:** the Dead handler resets `CU->Worker` to its placeholder state — now only if that worker is still on this site's area (our guard).
+- **Dozer when its area vanishes:** `GoToBuild` → `GoToBase` (harvester "return home") → no base → `Idle`. Idle never touches a worker's movement, so without our fix the dozer drove on to the empty site. Our fix stops it in GoToBase's no-base branch. A dozer that *has* a resource base would still drive home (open, see Roadmap).
+- **Ticking is off:** `AConstructionUnit` disables actor tick in C++ → drive Blueprint logic with a looping timer.
+- **Template animations:** non-drone sites get rotate/oscillate/pulsate multicasts at spawn; we zero them (`DefaultRotateDegreesPerSecond 0`, `DefaultOscOffsetA/B 0`, `bPulsateScaleDuringBuild false`).
+- **HUD health bar:** drawn by the HUD (`AHUDBase`, `bEnableHealthBars`), not by the `Healthbar` widget component. Position = site actor location + `ConstructionHealthBarSettings.HeightOffset`; width ∝ footprint (`IndicatorFootprintBoxExtent` / `IndicatorFootprintCapsuleRadius`). Settings on `/Game/Framework/BP_RTSHudDrawer`.
+- **Dozer arrival:** `GoToBuildStateProcessor` measures the arrival distance from the area's footprint (`ConstructionUnitReachFactor`), so a site standing there before the dozer arrives does not trap it (the CC site capsule 164.5 sits inside the site obstacle).
 - **Control-bar thumbnail:** the selected unit's `UnitIcon`.
 
-## Our implementation
+## Plugin changes (fork, all marked `// Allies:`)
+1. **Footprint fix** (Phase 1, `ConstructionUnit.cpp` `SeedIndicatorFootprint`): reads the building's `BoxCollision` box × its relative scale (Mass uses the scaled extent) → site health bar/ring match the finished building.
+2. **Spawn at placement** (Phase 2):
+   - `WorkArea.h`: `bSpawnConstructionUnitOnPlacement` (Construction, default **off** = template behaviour), `SpawnConstructionUnit(Builder, Progress)`, `IsUntouchedPlacementSite()`, `bConstructionUnitSpawnedOnPlacement`.
+   - `WorkArea.cpp`: `SpawnConstructionUnit` (moved code; builder optional → team from the area, `CastTime` = `BuildTime`).
+   - `ExtendedControllerBase.cpp` `DropWorkAreaForUnit`: after placement + payment, server only, not for extension areas or `bConstructionUnitBuildsAlone` → spawn at 0 %. Normal drop passes the dozer as `Worker`; a Shift-chain step passes none (that dozer doesn't build it).
+   - `UnitStateProcessor.cpp`: the 5–10 % path calls `SpawnConstructionUnit`; the site Dead handler resets its worker only if `Worker->BuildArea` is still this site's area.
+3. **AI cleanup** (`WorkArea.cpp` `TickAiOrphanCheck` + `AbandonIfUnclaimed`): an untouched placement site (`bConstructionUnitSpawnedOnPlacement && !StartedBuilding && CurrentBuildTime == 0`) is no claim; the cleanup destroys that site with the area and refunds if `IsPaid`. Human areas are never touched.
+4. **Dozer stops when its site dies** (`GoToBaseStateProcessor.cpp`, no-base branch): `StopMovement` before switching to Idle.
+
+Header changes need the full closed-editor build; `.cpp`-only changes work with Live Coding (see `plugin-cpp`).
+
+## Our Blueprints
 ### `BP_ConstructionUnitBase` (`/Game/Bases`) — shared by every building
-- **Class defaults:** `bUseSkeletalMovement = false` (ISM mode, like buildings and the template's `BP_ConstructionUnit`), `ConstructionScaleMultiplier 0.5`, `MinConstructionScale 1`, `MaxConstructionScale 1`, `ScaleZ false`, `DefaultRotateDegreesPerSecond 0`, `DefaultOscOffsetA/B (0,0,0)`, `bPulsateScaleDuringBuild false`.
-- **`ISMComponent`:** `/Engine/BasicShapes/Cube` at scale 0.01, no shadow — an invisible placeholder; Mass in ISM mode expects a mesh there (the template uses a 3 mm box).
-- **Components:** `RiseMesh` (StaticMeshComponent, no collision, no nav, no decals, **no mesh on purpose**) and `ProgressWidget` (WidgetComponent, Screen space, `WBP_ConstructionProgress`, draw at desired size, pivot 0.5/0.5).
-- **Variables:** `bRiseInitialized`, `RiseTargetTransform`, `RiseHeight`, `RiseProgress`.
+- **Class defaults:** `bUseSkeletalMovement = false` (ISM mode), `ConstructionScaleMultiplier 0.5`, `MinConstructionScale 1`, `MaxConstructionScale 1`, `ScaleZ false`, `DefaultRotateDegreesPerSecond 0`, `DefaultOscOffsetA/B (0,0,0)`, `bPulsateScaleDuringBuild false`.
+- **`ISMComponent`:** `/Engine/BasicShapes/Cube` at scale 0.01, no shadow — an invisible placeholder; Mass in ISM mode expects a mesh there.
+- **Components:** `RiseMesh` (StaticMeshComponent, no collision, no nav, no decals, **no mesh on purpose**) and `ProgressWidget` (WidgetComponent, Screen space, `/Game/UI/WBP_ConstructionProgress`, draw at desired size, pivot 0.5/0.5).
+- **Variables:** `bRiseInitialized`, `RiseTargetTransform`, `RiseHeight`, `RiseProgress`, `RiseFoundationFraction` (0.03 = bottom 3 % visible at 0 %; set on the child too).
 - **EventGraph `BeginPlay`:** `SetupMassOnBuilding(MassActorBindingComponent)` → `RiseMesh.SetHiddenInGame(true)` → `SetTimerByFunctionName("UpdateConstructionRise", 0.033, looping)`. **No immediate first update** — see pitfalls.
 - **Functions:**
   - `UpdateConstructionRise`: `HideWorkAreaGhost` → if not initialized `InitConstructionRise` → if initialized `ReadRiseProgress` + `ApplyConstructionRise`.
   - `HideWorkAreaGhost`: WorkArea valid and its `Mesh` visible → `Mesh.SetVisibility(false)`.
   - `EnsureRiseMesh`: if `RiseMesh` has no mesh, use the WorkArea mesh's static mesh (the asset's own materials, not the runtime ghost MIs).
-  - `InitConstructionRise` (waits until `WorkArea` is valid — on clients it replicates later): `EnsureRiseMesh`, `RiseTargetTransform = WorkArea.Mesh` world transform (exactly where the building will stand), `RiseHeight = (LocalBounds.Max.Z − Min.Z) × target scale Z`, unhide `RiseMesh`.
-  - `ReadRiseProgress`: `RiseProgress = max(RiseProgress, clamp(CurrentBuildTime / max(BuildTime, 0.001)))` — never goes back, keeps the last value when the WorkArea is gone.
-  - `ApplyConstructionRise`: `RiseMesh` world transform = target with Z − `RiseHeight × (1 − progress)`; `ProgressWidget` at target + half height; text = `round(progress×100) + "%"`.
+  - `InitConstructionRise` (waits until `WorkArea` is valid — on clients it replicates later): `EnsureRiseMesh`, `RiseTargetTransform = WorkArea.Mesh` world transform, `RiseHeight = (LocalBounds.Max.Z − Min.Z) × target scale Z`, unhide `RiseMesh`.
+  - `ReadRiseProgress`: `RiseProgress = max(RiseProgress, clamp(CurrentBuildTime / max(BuildTime, 0.001)))` — never goes back.
+  - `ApplyConstructionRise`: `RiseMesh` world transform = target with Z − `RiseHeight × (1 − clamp(RiseFoundationFraction)) × (1 − progress)`; `ProgressWidget` at target + half height; text = `round(progress×100) + "%"`.
 - Runs on every machine (timer + replicated WorkArea/progress), so it works in multiplayer without RPCs.
 
-### `WBP_ConstructionProgress` (`/Game/Bases`)
+### `WBP_ConstructionProgress` (`/Game/UI`)
 One TextBlock `PercentText` (variable): Roboto Bold 28, outline 2 black, shadow (2,2) 60 %, centred.
 
-### Plugin fix (fork commit "Size construction-site footprint from the scaled BoxCollision box")
-`AConstructionUnit::SeedIndicatorFootprint` read the building's `BoxCollision` box unscaled while the Mass binding uses the scaled extent → site health bar/selection ring were ~6.5× too small for the Command Center (box 32 cm × scale 6.57/5.23). Now multiplied by the template box's relative scale (`// Allies:` comment).
+### Work areas
+`BP_WorkAreaBase` and every `BP_WorkArea_<B>`: `bHideMeshOnBuildStart = true`, `bSpawnConstructionUnitOnPlacement = true`.
 
 ## Recipe: add a construction site to a new building
-Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` with a **merged ghost mesh** `SM_<B>_Ghost` positioned so the ghost matches the spawned building (same as the Command Center, see the building pipeline doc), and `GA_Build_<B>`.
-1. **Create the child** `BP_Construction_<B>` in `/Game/Factions/<F>/Buildings/<B>/`, parent `BP_ConstructionUnitBase` (`BlueprintTools.create` with `asset_type` = the parent class works).
+Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` with a **merged ghost mesh** `SM_<B>_Ghost` positioned so the ghost matches the spawned building (see the building pipeline doc), and `GA_Build_<B>`.
+1. **Create the child** `BP_Construction_<B>` in `/Game/Factions/<F>/Buildings/<B>/`, parent `BP_ConstructionUnitBase` (`BlueprintTools.create` with `asset_type` = the parent class).
 2. **Set on the child CDO** (parent CDO edits do NOT reach existing children — always set/verify on the child):
-   - `MinConstructionScale 1`, `MaxConstructionScale 1` (verify the other base defaults above were inherited).
+   - `MinConstructionScale 1`, `MaxConstructionScale 1`, `RiseFoundationFraction 0.03` (verify the other base defaults were inherited).
    - `CollisionCylinder`: **`CapsuleHalfHeight` first, then `CapsuleRadius`** (radius is clamped to the half height), both = the building's capsule.
    - `Healthbar` / `Timer` relative locations = the building's.
    - `UnitIcon` = the building's thumbnail (`<B>_Thumbnail`).
    - `bUseSkeletalMovement false` and `ISMComponent` cube 0.01 if they didn't inherit.
    - Leave `RiseMesh` empty — the WorkArea ghost mesh is picked up at runtime.
 3. **Point both at the child:** `GA_Build_<B>.ConstructionUnitClass` and `BP_WorkArea_<B>.ConstructionUnitClass`.
-4. **Work area:** `bHideMeshOnBuildStart = true` on `BP_WorkArea_<B>` (the base already has it, but set it on the child too).
-5. Compile all with `warnings_as_errors`, save exactly these assets, then the user tests in PIE: site appears at ~5 %, rises, %, health bar size and position match the finished building, thumbnail on select, ghost stays hidden when the dozer stops, clean swap at 100 %.
-6. If the building's `BoxCollision` box is scaled, the plugin fix above already sizes the bar; if the bar still differs, compare the live building's `Box` (scale!) in PIE.
+4. **Work area child:** `bHideMeshOnBuildStart = true` and `bSpawnConstructionUnitOnPlacement = true` on `BP_WorkArea_<B>` (set on the child even though the base has them).
+5. Compile all with `warnings_as_errors`, save exactly these assets, then the user tests in PIE: 0 % site with foundation at placement, ghost gone, site clickable with health bar + thumbnail before the dozer arrives, rises with %, survives a stopped/killed dozer, another dozer resumes, dozer stops if the site is killed on its way, clean swap at 100 %.
+6. If the building's `BoxCollision` box is scaled, the footprint fix already sizes the bar; if the bar still differs, compare the live building's `Box` (scale!) in PIE.
 
 ## Pitfalls (each one cost a test round)
 - Site class set only on the WorkArea → the ability's class wins.
 - No `SetupMassOnBuilding` → site invisible, no health bar.
-- `RiseMesh` given a mesh before `AlignConstructionToArea` (e.g. calling the update in BeginPlay, or a mesh set on the component default) → the template centres on the **ghost mesh's** visual centre (not the building pivot) and rests it at ground → site actor ~1.4 m off toward the back at ground level → HUD health bar "behind the building". Keep `RiseMesh` empty until the first timer tick; then the site lands on the pivot at ground + capsule half height, like the building.
+- `RiseMesh` given a mesh before `AlignConstructionToArea` (calling the update in BeginPlay, or a mesh on the component default) → the template centres on the **ghost mesh's** visual centre → site actor ~1.4 m off toward the back → HUD health bar "behind the building". Keep `RiseMesh` empty until the first timer tick.
 - Ghost reappears when the dozer stops → needs `HideWorkAreaGhost` every tick, not only `bHideMeshOnBuildStart`.
 - Fit scale ~8× without the Min/Max clamp → oversized capsule/health bar.
 - Capsule radius set before half height → silently clamped (read back 88 instead of 164.5).
+- Spawning a site earlier than the template did opens new windows the template never had to handle: a dozer driving toward a site that can die (→ the GoToBase stop fix), a site whose worker has moved on (→ the Dead-handler guard), an AI site nobody builds (→ the cleanup rule). Check each such window when changing the timing again.
+- An area being destroyed leaves its site standing — any code that removes an area early must remove an untouched site too.
+- A dozer that is "Idle" can still be driving: Idle keeps the last Mass move target. To make a worker stop, call `StopMovement`.
+
+## Known open points
+- After a site dies, the dozer's `BuildArea` can still point at the destroyed area (seen in PIE 2026-12-08); harmless (all checks use `IsValid`), not fixed.
+- A dozer with a resource base would drive home instead of stopping when its site dies (matters once trucks harvest supplies); an opt-in "always stop" switch was proposed.
 
 ## Roadmap
-- **Phase 2 (C++, plugin fork):** spawn the site at placement at 0 % (ghost gone immediately, site clickable before the dozer arrives), progress only while a dozer works, an unfinished site survives the dozer's death and can be resumed by another dozer. Touches the template's abandoned-area cleanup timers, the worker hand-over on arrival and selection. Plan it as its own roadmap and wait for the user's OK.
-- **Phase 3 (scenery):** scaffolding, crane, fence, planks. The template destroys the site the moment the building completes, so scenery must be a **separate actor** spawned by the site that rises at start and sinks on its own when the site disappears; per-building layout in `BP_Construction_<B>`.
+- **Phase 3 (scenery):** scaffolding, crane, fence, planks. The template destroys the site the moment the building completes, so scenery must be a **separate actor** spawned by the site that rises at start and sinks on its own when the site disappears; per-building layout in `BP_Construction_<B>`. With Phase 2 the scenery can stand from placement (0 %).
+- **Phase 4:** roll out to Barracks, Supply Center, War Factory with the recipe above (each needs its building + work area first).
+- Later: multiplayer test (clients: site at placement, rise, %, ghost hiding), polish.
 - Open question: whether all buildings should share one generic site Blueprint (possible thanks to the WorkArea-mesh fallback) — the per-building child is still needed for capsule, health bar height and thumbnail.
