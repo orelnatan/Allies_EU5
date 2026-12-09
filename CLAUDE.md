@@ -26,10 +26,10 @@ Read the matching doc before doing that kind of task:
 ## Tools: MCP (configured in `.mcp.json`)
 - **unreal-engine**: Epic's native UE 5.8 MCP server at `http://127.0.0.1:8000/mcp`. The editor must be open with the server running.
 - **blender**: `uvx mcp-for-blender`. Blender (5.2) must be open with the MCP add-on server running.
-- Blender working files live in `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<Building>\`. Texture paths in `.blend` files must be **relative** (`//Textures/...`) so they survive folder renames.
+- Blender working files live in `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<Building>\` (construction-scenery kits: `...\Factions\<Faction>\ConstructionScenery\`, shared textures in `...\RTS_Project\Shared\`). Texture paths in `.blend` files must be **relative** (`//Textures/...`) so they survive folder renames.
 
 ## Project skills (`.claude/skills/`)
-`allies-unreal`, `rts-template`, `plugin-cpp`, `building-pipeline`, `construction-site`, `vehicle-pipeline`. They load automatically when a task matches.
+`allies-unreal`, `rts-template`, `plugin-cpp`, `building-pipeline`, `construction-site`, `scenery-kit`, `vehicle-pipeline`. They load automatically when a task matches.
 Generic Unreal MCP know-how comes from Epic's plugin `unreal-engine-skills` (installed at user scope; skill `unreal-engine-skills-for-claude-code:unreal-mcp`). Our `allies-unreal` skill adds the project-specific layer on top. After a task succeeds, add new lessons to the matching skill's "Lessons log" (with the user's OK).
 
 ## Working rules

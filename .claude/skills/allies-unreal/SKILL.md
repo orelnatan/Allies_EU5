@@ -106,3 +106,19 @@ def run():
 - Graph DSL read-back hides pin values that equal the node default (e.g. `Clamp(Float)` 0/1 shows with one argument). That's not a bug.
 - `compile_blueprint` with `warnings_as_errors: true` is the quickest full check after graph edits; in a script wrap it in `try` to get the message.
 - 2026-12-08, comment boxes: `create_node` with type `||AddComment...` does create an `EdGraphNode_Comment` (named `EdGraphNode_Comment_N`; `find_nodes` doesn't list it, and the call errors with "no attribute set_node_pos" although the node exists). Its text, size and position (`NodeComment`, `NodeWidth/Height`, `NodePosX/Y`) can't be set via `ObjectTools`, and `delete_node` refuses it (K2Node only). Function-entry metadata (Description/ToolTip) isn't settable either. So: never use `create_node` for comments; use our `CommentTools` (built the same day on the engine's `BlueprintGraphEditor.add_comment_to_nodes` + `BlueprintEditorLibrary.set_comment_text/color`).
+- 2026-12-09 (scenery kit, Phase 3b):
+  - **Tool argument names** (wrong names fail with "input param … is required"): `find_node_types {graph, type_id_filter, context_pins: []}`; `create_node {graph, type_id, pos: {x, y}}` (`pos` required); `MaterialTools.get_expressions` / `recompile` take `material_or_function`; `MaterialInstanceTools.set_texture_parameter {instance, name, value: {refPath}}`; `add_variable {blueprint, name, type_name}` (`float`, `bool`, `Vector`, …), then `set_variable_category` / `set_variable_instance_editable`; `add_function_graph {blueprint, graph_name}` + `add_function_param {graph, param_name, param_type, input_param: true}`.
+  - **A failing ProgrammaticToolset script keeps every step that already ran** (no transaction). Order scripts so destructive steps (`delete_node`) come after everything that can fail, and re-read the graph before retrying.
+  - Script dicts are strict: `x.get(k, default)` raises; use `x[k]` or `k in x`.
+  - `get_node_type_pins` creates a scratch node and removes it again; its node names can't be reused.
+  - Branch node output pins are `then` / `else`; `Game|IsActorBeingDestroyed` exists as a pure node.
+  - Another class's settable property shows as `Class|<Class>|Set<Name>` (e.g. `Class|CableComponent|SetAttachEnd`, pins `self`, `bAttachEnd`); not every property has a setter (CableComponent `NumSegments` has none).
+  - Vector math via DSL `+`/`-` on vectors becomes `Math|Vector|vector+vector` / `vector-vector` automatically.
+  - Graph-health scan that worked: for every graph `find_nodes` + `get_node_infos`, walk exec outputs from `FunctionEntry`/events plus all data inputs of reached nodes; anything left (except `FunctionResult`) is dead. Unused variables = names not found in any graph's DSL (check without the `b` prefix too).
+  - `ActorTools.get_components` on a CDO, then `get_properties ['OverrideMaterials']` only on mesh components — a SceneComponent in the batch raises and hides the whole return value.
+  - `get_referencers` returns `[]` when nothing references the asset (earlier it errored); still wrap it in `try`.
+  - `AssetTools.delete` deletes assets and folders (`/Game/Bases/ConstructionScenery` went in one call after its assets).
+  - `set_actor_transform` resets any field you leave out — always pass location, rotation and scale. `add_to_scene_from_asset` ignores scale. A placed instance keeps the old component-template values: respawn it after changing the Blueprint.
+  - Material graph pins: single-input nodes use `""`, promotable math uses `A`/`B`.
+  - **Outliner folders in a World Partition level are saved to disk immediately** (`Content/__ExternalObjects__/Maps/<Map>/...uasset`, an `ActorFolder`), even if the level is never saved. Don't make folders for temporary previews; delete such files (editor closed) and never commit them.
+  - Viewport capture → file: decode the tool's base64 with a PowerShell regex `[A-Za-z0-9+/=]{100000,}` into a PNG in the scratchpad.

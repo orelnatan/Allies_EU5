@@ -32,6 +32,7 @@ Content/Assets/*
 !Content/Assets/GhostDragMaterails/
 !Content/Assets/FOWMaterails/
 !Content/Assets/OcheanMaterails/
+!Content/Assets/ConstructionScenery/
 
 # Python bytecode from editor tool scripts (Content/Python)
 __pycache__/
