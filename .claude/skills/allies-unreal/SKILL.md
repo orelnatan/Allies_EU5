@@ -121,4 +121,8 @@ def run():
   - `set_actor_transform` resets any field you leave out — always pass location, rotation and scale. `add_to_scene_from_asset` ignores scale. A placed instance keeps the old component-template values: respawn it after changing the Blueprint.
   - Material graph pins: single-input nodes use `""`, promotable math uses `A`/`B`.
   - **Outliner folders in a World Partition level are saved to disk immediately** (`Content/__ExternalObjects__/Maps/<Map>/...uasset`, an `ActorFolder`), even if the level is never saved. Don't make folders for temporary previews; delete such files (editor closed) and never commit them.
+  - **Calls to our own Blueprint functions inside a function graph need named args** too: `(CallFunction|UpdateSink :DeltaSeconds DeltaSeconds)`, `(CallFunction|AddPiece :ISM x :Center c :Size s :Rot r)` — positional fills `self` first and fails with "Could not connect pin … to self".
+  - Bool member getters for writing: `Variables|<Category>|Get<NameWithoutB>` (`Variables|SceneryState|GetStageB`); the read-back shows `(|GetbStageB)`, which is **not** a valid ID for writing.
+  - `elif` must be the last form of its `if`, and the final `else` goes **inside** the `elif`: `(if c A (elif c2 B (else C)))`.
+  - Safe function split (2026-12-09): build the new functions in fresh graphs, read them back, then delete every node of the old function except `FunctionEntry`/`FunctionResult` and write the short version; finish with the dead-node scan and a one-comment-per-graph check.
   - Viewport capture → file: decode the tool's base64 with a PowerShell regex `[A-Za-z0-9+/=]{100000,}` into a PNG in the scratchpad.
