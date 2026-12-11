@@ -45,6 +45,7 @@ Phase 1 built 2026-12-06, Phase 2 and Phase 3a (generic scenery) finished 2026-1
    - `UnitStateProcessor.cpp`: the 5–10 % path calls `SpawnConstructionUnit`; the site Dead handler resets its worker only if `Worker->BuildArea` is still this site's area.
 3. **AI cleanup** (`WorkArea.cpp` `TickAiOrphanCheck` + `AbandonIfUnclaimed`): an untouched placement site (`bConstructionUnitSpawnedOnPlacement && !StartedBuilding && CurrentBuildTime == 0`) is no claim; the cleanup destroys that site with the area and refunds if `IsPaid`. Human areas are never touched.
 4. **Dozer stops when its site dies** (`GoToBaseStateProcessor.cpp`, no-base branch): `StopMovement` before switching to Idle.
+5. **Build speed counts only working dozers** (2026-12-11, `UnitStateProcessor.cpp` `HandleWorkerOrBuildingCastProgress`): each extra dozer adds +50 % (1 → 1×, 2 → 1.5×, 3 → 2×; `MaxWorkerCount` 3). The template counted `Workers.Num()`, but a dozer joins that list **when ordered** (reserve early, `SendWorkerToWorkArea` / `AWorkArea` auto-assign), so a dozer still driving sped the site up. Now only workers with `GetUnitState() == UnitData::Build` count; the reservation and the 3-dozer cap are unchanged.
 
 Header changes need the full closed-editor build; `.cpp`-only changes work with Live Coding (see `plugin-cpp`).
 
