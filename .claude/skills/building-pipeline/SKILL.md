@@ -27,6 +27,21 @@ description: Turning a building 3D model into a working RTS building — Blender
   The Command Center's working folder is currently `US_Command_Center - 200K TRG`.
 - Unreal side: `/Game/Factions/<Faction>/Buildings/<BuildingName>/`.
 
+## Scale standard (2026-12-11)
+- **Zero Hour game sizes (1 unit = 1 cm), approved by eye; real size was tried and rejected as too big:**
+  - dozer ≈ 3.4 m
+  - medium tank (Sherman) ≈ 3.0 m
+  - heavy tank ≈ 4.0 m
+  - soldier ≈ 1.45 m
+
+  Buildings are sized around the units, Zero Hour style:
+  - **The US Command Center (≈ 7.8 × 7.4 × 7.5 m) is the approved reference building, as is.**
+  - Main buildings: about 2–2.5 dozer lengths wide (≈ 7–8.5 m), up to about the Command Center's height.
+  - Smaller buildings: scale down from it by eye, by their role.
+- Doors fit the largest unit the building produces (Command Center: the D7 dozer only; War Factory: its biggest tank, ≈ 3–3.2 m door).
+- Details and the camera that goes with it: doc §2.1 "Scale standard".
+- If a building "looks too big", check the camera first: on 2026-12-11 the old FOV 90° camera was the cause, not the building.
+
 ## Lessons not yet in the doc (fold them into the doc when the user agrees)
 - **Texture paths must be relative** (`//Textures/<file>`). Absolute paths broke when the folder was renamed, and everything rendered pink. Check at the start of every Blender session:
   `[(i.name, i.filepath, os.path.exists(bpy.path.abspath(i.filepath))) for i in bpy.data.images]`

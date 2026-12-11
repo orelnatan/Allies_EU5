@@ -29,7 +29,39 @@ Export **one FBX per state**, same pivots, and texture paths relative (`//Textur
 - Unit Blueprint from `BP_VehicleUnitBase` (see the `rts-template` skill). Import is done by the user, then wire-up goes through the `allies-unreal` skill.
 - Health-based mesh swapping between the states is Blueprint logic: make it its own roadmap step (event graph).
 
+## Scale standard (agreed 2026-12-11)
+**Units use *Generals: Zero Hour* game sizes, approved by eye, not real-world sizes (1 Unreal unit = 1 cm).**
+- Zero Hour compresses vehicles: a main battle tank is about dozer-sized, and class shows as a step in size.
+- Real size was tested the same day and rejected by the user as "way too big": dozer ×1.2 → 4.1 m, and Sherman hull ×4.6 → 4.0 m.
+- Buildings are sized around the units (building doc §2.1 "Scale standard").
+
+| Class | Approved example (Blueprint, mesh component scale) | Game size | Zero Hour equivalent |
+|---|---|---|---|
+| Soldier | Glados (`CharacterMesh0` ×0.8, capsule 75) | ≈ 1.45 m tall | infantry |
+| Dozer / worker | `BP_Caterpillar_D7_Dozer` (`StaticMesh` ×3.5, capsule 100) | **≈ 3.4 m long** | dozer |
+| **Medium / main tank** | `BP_Sherman_M4` (`Sherman_Hull` ×3.5; turret, BowMG and gun hang under the hull; capsule 100) | **≈ 3.0 m long**, slightly smaller than the dozer, approved | Battlemaster / Crusader |
+| **Heavy tank** | Tiger, King Tiger, Pershing, IS-2 (to come) | **≈ 4.0 m long** (the Sherman tested at hull ×4.6 looked right for this class) | Overlord |
+| Light vehicles (jeep, truck) | to come | smaller than or about the dozer; decide by eye | Humvee / supply truck |
+
+- **Size a new vehicle by its class** from the table. Model it in Blender at that size, in cm, so it comes in at scale 1.
+- If a mesh is already imported, set the size inside the unit Blueprint:
+  - the mesh component's scale
+  - every offset × the same factor: the mesh location, the `ISMComponent` location, the capsule (half-height before radius when growing, radius first when shrinking), the health bar and the timer.
+
+  Don't use the actor scale.
+- **Measure, then confirm by eye:** mesh bounds × component scale. The user judges the final size in PIE next to the dozer.
+- After changing Blueprint defaults: compile, save (check the file time), then check a **newly spawned** unit. Units placed in a map keep their own old component values.
+- Only the Sherman's BrandNew meshes matter; its damage-state meshes will be deleted and remade.
+- Infantry may later get a small readability boost (×1.1–1.2); decide that with real infantry gameplay.
+- **Future unit types** (ships, submarines, aircraft, large "Overlord"-type units): use the same method.
+  1. Pick the Zero Hour class it plays.
+  2. Start from the nearest reference above.
+  3. Compress big real objects (ships, bombers) much more than tanks, so they stay readable in the ≈ 55 m camera view.
+  4. Have the user confirm by eye in PIE.
+
+  Record each approved size in the table above.
+- The camera the sizes were judged with: FOV 40°, tilt −55°, arm 7500 start/max, 4000 min (building doc §2.1).
+
 ## Open questions (resolve with the user, then record here)
 - Blender folder convention for units (likely `...\RTS_Project\Factions\<Faction>\Units\Vehicles\<Name>\`).
 - Mesh/Blueprint naming for the states (e.g. `SM_<Name>_New/_Light/_Heavy/_Wreck`).
-- Scale standard for vehicles (the building doc §2.1 has the building standard).

@@ -86,7 +86,7 @@ def run():
 - UMG: always `ObjectTools.list_properties` before `set_properties` (property names can't be guessed).
 
 ## Lessons log (append after real tasks, with the user's OK)
-- Camera `ZoomPosition` = 2500, so placement doesn't zoom into the ground.
+- Camera `ZoomPosition` must not be tiny, or building placement zooms into the ground. It was 2500; since 2026-12-11 it is 7500, with FOV 40, tilt −55, and max zoom-out = start = 7500. See the scale standard in the building doc §2.1.
 - WorkArea mesh Object Type = WorldDynamic and `BuildZOffset` = 0, otherwise finished buildings float.
 - Ghost materials: Masked + DitherTemporalAA (Nanite keeps detail, TSR keeps it sharp). Shared runtime ghost MIs live in `Content/Assets/GhostDragMaterails`.
 - `ObjectTools.set_properties` on a parent Blueprint's CDO does NOT reach existing child Blueprints (not even after compiling the parent). Set each child CDO too (`search_subclasses` lists loaded children; check disk for unloaded ones).
@@ -149,3 +149,22 @@ def run():
   - A failing `write_graph_dsl` (unknown node type) left the target graph **empty** (rolled back), unlike a failing script, which keeps the steps that already ran.
   - `ObjectTools.get_properties` can't read `AttachParent` on component templates; take the component hierarchy from the skill/doc or the Blueprint editor.
   - Seeded variety without state: `RandomFloatFromStream(MakeRandomStream(Seed + Key × prime))` per choice, with the seed from the actor position. Deterministic on every machine and no RandomStream variable (a struct passed by copy in Blueprint can silently repeat values).
+- 2026-12-11, scale/camera test on a real map (no asset changes):
+  - Placing real unit/building Blueprints in the editor (`add_to_scene_from_asset` with `snap_to_ground: true`) and removing them with `remove_from_scene` leaves nothing on disk if the map isn't saved and no Outliner folder is made (`git status` stayed clean). Scale the copies with `ActorTools.set_actor_transform {actor, xform}` (full location/rotation/scale; Z = snapped Z × scale).
+  - `CaptureViewport` always renders the **editor** world with the editor viewport's FOV (90°), **even while PIE runs**, so it can't show the game camera. There's no tool or setting for the editor viewport FOV.
+  - **Showing a narrow FOV:** capture at 90° from the camera position the narrow lens would use, then crop the centre by `tan(FOV/2) / tan(45°)` (40° → 0.364, 45° → 0.414). That's the same picture, only lower resolution. Pose: camera = focus − L·(cos p·cos y, cos p·sin y, −sin p).
+  - `CaptureViewport` returns about 3 MB of base64: write it from the script with `AssetTools.write_file` to an **absolute** path under `<Project>/Saved/` (relative paths resolve to the engine's Binaries folder and are refused), decode in PowerShell (`[Convert]::FromBase64String`, `System.Drawing` to crop), then delete the `.txt`.
+  - Measuring a unit's size: `StaticMeshTools.get_bounds {static_mesh}` × the mesh component's `RelativeScale3D` (Blueprint SCS components: `BP_X_C:<Comp>_GEN_VARIABLE`). In a script, read only components that have the property, because one failing read aborts the whole script even inside `try`.
+- 2026-12-11, camera tuning (`BP_RTSCameraPawn`). **Always compile after changing Blueprint defaults:**
+  - **After `ObjectTools.set_properties` on a Blueprint CDO, run `BlueprintTools.compile_blueprint`, or spawned instances can silently get the old values.** When a Blueprint is compiled, Unreal records which values differ from the C++ parent (`CustomPropertyListForPostConstruction`), and new actors only receive the values on that list. A value that was still at the C++ default at the last compile **stays at the C++ default in-game**, even though the CDO, the Details panel and even the saved file show the new value. Values that were already overridden come through, so the result is a confusing mix.
+    - Example: `ZoomPosition` 7500 and `EdgeScrollSpeedScale` arrived; `MaxZoomOutArmLength`, `ZoomOutPosition` and `SpringArmRotator` stayed 2500 / 10000 / −50.
+    - Check: start PIE and read the live actor (`find_actors` with `actor_type` → `get_properties`). Don't trust the CDO alone.
+    - This also applies to unit Blueprints (step 3 of the scale roadmap): set the values, compile, save, then check in PIE.
+  - `set_properties` on a CDO doesn't mark the package dirty, so `save_assets` returns true **without writing**: check the file's `LastWriteTime`. `compile_blueprint` does mark it dirty, so compiling and then saving works. To confirm values in a `.uasset`, search its bytes for the little-endian float (rotators are stored as doubles).
+  - Template camera facts (RTSUnitTemplate `ACameraBase`):
+    - The wheel zoom-out cap is `MaxZoomOutArmLength`; zoom-in has a hard-coded floor of arm 100.
+    - The fast-zoom-out key goes to `ZoomOutPosition` and ignores the cap.
+    - The tilt is clamped to `SpringArmMaxRotator` when zooming out, so set it together with `SpringArmRotator` and the SpringArm's `RelativeRotation`.
+    - Edge scroll speed = `CamSpeed` × `EdgeScrollSpeedScale` (with `bEdgeScrollLikeWASD`).
+    - A narrower FOV shows less ground at the same arm length: visible width ≈ 2·arm·tan(FOV/2).
+  - `StopPIE` errors when no play session is running; check `IsPIERunning` first.

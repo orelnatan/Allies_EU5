@@ -134,8 +134,8 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
    - `unit_settings.system = 'METRIC'`
    - `unit_settings.scale_length = 0.01`
    - `unit_settings.length_unit = 'CENTIMETERS'`
-2. Pick one uniform factor `S` that brings the building to the project's **approved in-game size** in cm, so it looks right at scale **1.0** in Unreal (see the size standard below).
-   - Approved reference: the US Command Center is **≈ 7.8 m wide × 7.4 m deep × 7.5 m tall** (≈ 780 × 735 × 750 units), with a vehicle doorway ≈ 3.1 m high. Size other buildings relative to it.
+2. Pick one uniform factor `S` that brings the building to the project's **approved in-game size** in cm, so it looks right at scale **1.0** in Unreal (see the scale standard below).
+   - Target sizes come from the **scale standard** below: Zero Hour game sizes, with buildings wide and low around the units.
    - Example: a ~0.92-unit-wide model × `S = 840` → ≈ 7.8 m building.
    - Measure the body's `dimensions` before and after.
 3. **Scale the mesh data, not the objects**, so every object keeps scale 1 and every pivot stays correct:
@@ -146,7 +146,47 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 4. Increase the viewport clip range so the big model is visible (`clip_start = 1`, `clip_end = 1e6`).
 5. Put the building's **ground contact at Z = 0**, roughly centered on X/Y, body origin at (0, 0, 0).
 
-**Size standard (the new "1.0"):** the first building (US Command Center) was exported ~11 m wide and then scaled to **0.7** in Unreal, and that 0.7 result is the approved look from the RTS camera. **That size is now 1.0:** export every building from Blender at that size (≈ 0.7 of "real life"), so it comes into Unreal at **scale 1.0 with every scale = 1**, and the Blueprint needs no resizing.
+**Scale standard (agreed 2026-12-11, replaces the old "0.7 of real life" rule):**
+It was decided after a scale test on DesertMountains that compared our assets with a Zero Hour screenshot, and then tested unit by unit in PIE.
+
+**Units use *Generals: Zero Hour* game sizes, approved by eye, not real-world sizes.** Zero Hour compresses vehicles: a main battle tank is about the size of the dozer, and class is shown by a step in size, not by real proportions. The same day we tried real size, and the user rejected both as "way too big":
+- the D7 dozer at 4.1 m
+- the Sherman at 4.0 m
+
+Our existing units are the references (1 Unreal unit = 1 cm):
+
+| Class | Approved example | Game size | Zero Hour equivalent |
+|---|---|---|---|
+| Soldier | Glados (Manny ×0.8) | ≈ 1.45 m tall | infantry |
+| Dozer / worker | D7 dozer (`StaticMesh` ×3.5) | **≈ 3.4 m long** | dozer |
+| **Medium / main tank** | **Sherman M4** (hull ×3.5) | **≈ 3.0 m long** (slightly smaller than the dozer, approved) | Battlemaster / Crusader |
+| **Heavy tank** | Tiger, King Tiger, Pershing, IS-2 (to come) | **≈ 4.0 m long** (the Sherman tested at hull ×4.6 looked right for this class) | Overlord |
+| Light vehicles (jeep, truck) | to come | smaller than or about the dozer; decide by eye | Humvee / supply truck |
+
+- New units: size by class from this table, then confirm by eye in PIE next to the dozer.
+- Infantry may later get a small readability boost (×1.1–1.2); decide that with real infantry gameplay.
+- **Buildings are sized around the units, Zero Hour style.** **The US Command Center is the approved reference building:** ≈ 7.8 × 7.4 × 7.5 m, about 2.3 dozer lengths wide. The user approved it as is with the new camera, so it needs no rework.
+  - Main buildings (Command Center, War Factory, Barracks…): footprint ≈ 2–2.5 dozer lengths (≈ 7–8.5 m). Height up to about the Command Center's.
+  - Smaller buildings (power plant, supply depot, defenses): scale down from the Command Center by eye, by their role.
+  - If a building looks too big from the RTS camera, check the camera view first; that, not the building's size, was the cause on 2026-12-11.
+- **Doors fit the largest unit the building produces, and nothing more:**
+  - Command Center: produces only the D7 dozer (≈ 2.1 m tall in game), so ≈ 3.1 m is enough.
+  - War Factory: produces tanks, so size its doors for the biggest tank it builds (a heavy tank at ≈ 4 m long is ≈ 2.3 m tall in game): ≈ 3–3.2 m.
+  - Each building is sized on its own.
+- **Export at that final size**, so the building comes into Unreal at **scale 1.0 with every scale = 1** and the Blueprint needs no resizing.
+- **The camera is tuned to match** (`BP_RTSCameraPawn`, approved 2026-12-11):
+  - FOV 40°, tilt −55°
+  - starting zoom = furthest zoom = arm 7500 (≈ 55 m of ground across)
+  - closest zoom: arm 4000 (`MinZoomInArmLength`), so the player can't zoom into roofs
+  - edge scroll speed scale 1.4
+  - The view ≈ 2·arm·tan(FOV/2) across. The old camera (FOV 90°, arm 2500) made everything look big and distorted.
+- **Status (2026-12-11): the scale work is complete.** The camera, the unit sizes and the Command Center are all approved.
+- **Future unit types** (ships, submarines, aircraft, heavy/"Overlord" units): size them with the same method.
+  1. Pick the Zero Hour class it plays.
+  2. Start from the nearest reference in the table (the dozer, the Sherman, or the heavy tank at ≈ 4 m).
+  3. Have the user confirm by eye in PIE.
+
+  Ships and aircraft are compressed even more than in reality, to stay readable at a 55 m view.
 
 **Resizing later in Unreal (if needed):** don't rely on the actor scale. Finished buildings are spawned with a fixed transform (`SpawnSingleUnit` in `UnitStateProcessor.cpp`), so scaling a placed actor doesn't carry over to newly built ones. Instead scale **inside the Blueprint**, all components together, by the same factor `K`:
 - every ISM component (`ISMComponent` + all `AdditionalISMNames` parts): `RelativeLocation × K` and `RelativeScale3D × K` (the parts shrink toward the actor center and stay assembled)
@@ -158,7 +198,7 @@ Reference script (Blender MCP):
 ```python
 import bpy
 from mathutils import Matrix
-S = 840.0                                    # choose per building (target ≈ the size standard)
+S = 840.0                                    # choose per building (target ≈ the scale standard)
 sc = bpy.context.scene
 sc.unit_settings.system = 'METRIC'
 sc.unit_settings.scale_length = 0.01
@@ -219,7 +259,7 @@ SM_<Short>_Body              (root, origin 0,0,0)
 
 ## 3.2 The approved collision layout (use this for every building)
 - **Only ground-level boxes. No upper/roof/tower boxes.**
-- **Padding: 50 cm** outward from the real wall line on every side (at the size standard of §2.1). This is the tested, approved value: it was tuned as 70 cm on the original 1.0 model and then scaled by 0.7 (200 cm and 100 cm were too big; tight/inside-the-wall boxes made units scrape and clip).
+- **Padding: 50 cm** outward from the real wall line on every side. This is the tested, approved value: it was tuned as 70 cm on the original 1.0 model and then scaled by 0.7 (200 cm and 100 cm were too big; tight/inside-the-wall boxes made units scrape and clip).
 - **Height:** from Z = 0 to just above the top of the doorway (≈ 3.1 m on a ~3.1 m vehicle door). For buildings without doors use ≈ 3–3.2 m, or whatever covers the tallest vehicle.
 - **Measure the wall line from the mesh, not from the overall bounds:** take the body vertices in the ground band (Z below the doorway top, ≈ 0–200 cm) and use their min/max X/Y. Overall bounds include roof overhangs, dishes, flags, etc.
 - Boxes are axis-aligned, 8 verts each, convex, named `UCX_SM_<Short>_Body_NN`, parented to the body (Keep Transform), display as wire, hidden in render.
@@ -475,12 +515,12 @@ def run():
 - A cleanup filter can delete newly added geometry (e.g. a flag pole) → re-check after each cleanup.
 - Leftover test rotations on parts → reset them to 0 before export.
 - Parts tiny in Unreal with Bake Meshes OFF → source was in meters. Fix per **§2.1** (cm units, scale mesh data + child locations, object scale 1, `FBX_SCALE_UNITS`). Proven.
-- The first building was exported too large (~11 m) and had to be scaled to 0.7 in Unreal → export at the **size standard** (§2.1) so Unreal scale 1.0 is already correct.
+- The first building was exported at ~11 m and scaled to 0.7 in Unreal. On 2026-12-11 that 0.7 result (≈ 7.8 m) was approved as the reference size. → Export at the **scale standard** (§2.1), so Unreal scale 1.0 is already correct. When a building "looks too big", check the camera (FOV/distance) before rescaling anything.
 - Resizing by the actor scale doesn't carry over to newly built buildings → scale all Blueprint components + capsule together (§2.1).
 
 **Collision**
 - Boxes placed from rough estimates ended up **inside** the walls → units scraped and clipped. Always measure the ground-band wall line and pad outward (§3.2).
-- Padding of 200 cm and 100 cm made the hole around the building too big → **50 cm** at the size standard is the approved value (70 cm on the original oversized model × 0.7).
+- Padding of 200 cm and 100 cm made the hole around the building too big → **50 cm** is the approved value (70 cm on the original oversized model × 0.7).
 - Upper/roof/tower boxes made clicks hit the building far from the mesh → **ground boxes only**.
 - Forgetting the door corridor blocks the doorway; forgetting door collision lets units drive through closed doors → corridor in the UCX layout + door ISMs on **BlockAll**.
 

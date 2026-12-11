@@ -35,7 +35,7 @@ Check a parent live with `BlueprintTools.get_parent`.
 | Abilities, attributes, costs | `GAS Module`, `UGameplayAbilityBase`, `UAttributeSetBase`, `FAbilityCostData` | `GAS/` |
 | Unit AI states (idle, chase, attack, patrol, death) | `Mass States Technical Documentation` | `Mass/States/` |
 | Movement, avoidance, formation, replication | `Mass Avoidance`, `Mass Replication`, `Mass Module` | `Mass/` |
-| Camera | `Camera System: Technical Deep Dive`, `ACameraBase`, `AExtendedCameraBase` | `Characters/Camera/` |
+| Camera | `Camera System: Technical Deep Dive`, `ACameraBase`, `AExtendedCameraBase` | `Characters/Camera/`. Allies config on `BP_RTSCameraPawn` (approved 2026-12-11): FOV 40, tilt −55 (`SpringArmRotator` + `SpringArmMaxRotator` + arm rotation), `ZoomPosition` = `MaxZoomOutArmLength` = `ZoomOutPosition` = 7500, `MinZoomInArmLength` 4000 (our C++ addition), `EdgeScrollSpeedScale` 1.4. After any CDO edit: compile, save, check the live PIE pawn. |
 | Selection, input, commands | `RTS Player Controller`, `AControllerBase`, `ACustomControllerBase` | `Controller/` |
 | HUD, selection box | `HUD Technical Deep-Dive` | `Hud/HUDBase.h` |
 | Fog of war, minimap | `AFogActor`, `AMinimapActor` | `Actors/FogActor.h` |
