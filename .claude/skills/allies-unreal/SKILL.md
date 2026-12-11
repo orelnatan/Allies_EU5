@@ -135,3 +135,17 @@ def run():
   - An asset that was loaded while its dependencies were missing stays broken in memory: close the editor **without saving** and reopen it.
   - After a move, one texture sometimes stays on disk in the old folder although `delete` returns true. If it has no referencers, delete the file from disk.
   - `CaptureViewport` needs `captureTransform` and `annotations` (all zeros + `classFilter`) set explicitly. `write_file` accepts only `.txt/.json/...`: write the base64 to `Saved/x.txt`, then decode it in PowerShell.
+- 2026-12-11, user structs + scenery layout (`S_SceneryLayout`):
+  - **No MCP or Python tool can create or edit a user-defined struct's members** (names, types, defaults). Ask the user to add them by hand in the struct editor. SlateInspectorToolset UI automation is no way round: typing only **appends** to a text box (Ctrl+A, Backspace and FillForm all failed), which produced `MemberVar_0bFencebFence…`.
+  - Struct member pins are GUID-mangled (`bFence_5_E15BF3D1…`). The DSL can't read them (`.member` only knows x/y/z/pitch/yaw/roll/location/rotation/scale): `create_node` `Utilities|Struct|Break<StructNameWithoutUnderscore>` (`BreakSSceneryLayout`) and `connect_pins` by hand; verify each link from the Break node's output side.
+  - `add_struct_variable {blueprint, name, struct_type: {refPath: '/Game/…/S_X.S_X'}}` (engine struct: `/Script/CoreUObject.RandomStream`). **A new struct variable starts all false/0** — set the CDO value right away.
+  - Struct values on a CDO: `ObjectTools.set_properties {instance, values: <JSON string>}` with the **short member names as `get_properties` prints them** (`bFence`, `fenceMargin`, `craneSide` — lower-case first letter for non-bool). `get_properties {instance, properties: [...]}`. Read back to check.
+  - `remove_variable {blueprint, name}` (not `variable_name`); `set_variable_category` / `set_variable_instance_editable` do take `variable_name`. `AssetTools.is_dirty` takes `asset_path` (one).
+  - `get_node_infos` entries: keys `node`, `type_id`, `position`, `input_pins`, `output_pins`; pins have `name`, `type_id`, `value`, `pin_id`, `connected_pins` (each entry is a PinID: `direction`, `index_id`, `node`).
+  - ProgrammaticToolset scripts: `run()` must return a **dict**; `import unreal` is forbidden (only copy, math, re, time, json, datetime).
+  - DSL: no `%` operator → `Math|Integer|%(Integer)`; a float multiply node by `create_node` is `Utilities|Operators|Multiply` (it becomes `Math|Float|float*float` once wired). `SceneComponent.SetHiddenInGame` is `Development|SetHiddenInGame` (pins `self`, `NewHidden`, `bPropagateToChildren`).
+  - DSL `(select cond a b)` with a bool: `a` goes to `Option 1` (= true), `b` to `Option 0` — verified with `get_node_infos`.
+  - DSL: statements after an `(if c X)` follow both branches (Branch `else` and the end of `X` both lead to the next statement), so a row of `(if …)` lines works as on/off switches.
+  - A failing `write_graph_dsl` (unknown node type) left the target graph **empty** (rolled back), unlike a failing script, which keeps the steps that already ran.
+  - `ObjectTools.get_properties` can't read `AttachParent` on component templates; take the component hierarchy from the skill/doc or the Blueprint editor.
+  - Seeded variety without state: `RandomFloatFromStream(MakeRandomStream(Seed + Key × prime))` per choice, with the seed from the actor position. Deterministic on every machine and no RandomStream variable (a struct passed by copy in Blueprint can silently repeat values).

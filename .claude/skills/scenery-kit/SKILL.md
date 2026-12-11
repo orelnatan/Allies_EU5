@@ -19,6 +19,7 @@ BP_ConstructionSceneryBase.BuildLayoutFromSize ─► ApplyKit (first call)
 ```
 - An empty Kit slot keeps the base component's engine shape (cube/cylinder) with the default material — that's what a site shows if `SceneryClass` is left at the base class.
 - Layout, rise/sink, crane animation, hook/cable behaviour and all sizes come from the base and work for every kit.
+- **Kit = look, site = layout (since 2026-12-11):** which parts show, which pile types, how many props, the sizes and the variety come from each site's `SceneryLayout` (`S_SceneryLayout`, applied by `ApplyLayout` at spawn; see `construction-site`). So a kit never needs a per-building child (`BP_ConstructionScenery_<Faction>_<Building>` is not used), and its own "Scenery" size values only matter for the editor preview. A new kit must still have meshes for all 6 pile types, because any site may allow any type.
 
 ## Folders and names
 | What | Where |
@@ -85,9 +86,9 @@ If a faction's crane has other proportions, change the positions in `SOCKETS` be
    - Assign them to each mesh's material slots (by slot name) and save the meshes.
    - **Always override all three textures** in every MI: the masters' defaults are the Common textures, not a faction's.
 7. **Scenery Blueprint:** `BlueprintTools.create` in `/Game/Factions/<Faction>/ConstructionScenery/`, name `BP_ConstructionScenery_<Faction>`, `asset_type` = `/Game/Bases/BP_ConstructionSceneryBase.BP_ConstructionSceneryBase_C`. On its CDO set the 16 `Kit<Piece>Mesh` slots and `KitCableMaterial` (`ObjectTools.set_properties` on `.../BP_ConstructionScenery_<Faction>.Default__BP_ConstructionScenery_<Faction>_C`). Verify the "Scenery" settings inherited (`CraneScale 0.7`, `CraneHeightFactor 0.85`, `ScaffoldHeightFactor 0.5`, `HookFollowSpeed 4`, `HookMaxSwing 20`, …); parent CDO edits made **after** the child exists don't reach it. Add a 2–3 line comment to its EventGraph and construction script (`CommentTools`), e.g. "Faction scenery: all logic in the base; this child only fills the Kit slots". Compile, save.
-8. **Point the faction's sites at it:** on every `BP_Construction_<Building>` of that faction set the class default `SceneryClass` = `BP_ConstructionScenery_<Faction>_C` (category Scenery, on `BP_ConstructionUnitBase`). Save.
+8. **Point the faction's sites at it:** on every `BP_Construction_<Building>` of that faction set the class default `SceneryClass` = `BP_ConstructionScenery_<Faction>_C` (category Scenery, on `BP_ConstructionUnitBase`), and check its `SceneryLayout` isn't all false/0 (layout recipe in `construction-site`). Save.
 9. **Preview (optional):** place a `TMP_` `BP_ConstructionScenery_<Faction>`, tick `bPreviewInEditor`, set `PreviewFootHalf` / `PreviewHeight`, capture the viewport, delete the actor. **Don't save the level.** Outliner folders made for previews are written to disk immediately as `Content/__ExternalObjects__/Maps/...` files — don't create folders for previews, and never commit such a file.
-10. **PIE test (user):** place a building of that faction: fence + props at 0 %, scaffold + crane from 5 %, every piece textured (no grey engine shapes), lattice see-through, barbed wire masked, rope textured, hook hangs at the cable end and follows the trolley softly, cab closed, everything sinks at the end. Stop PIE: no Blueprint runtime errors.
+10. **PIE test (user):** place two buildings of that faction side by side (their sites must look different): fence + props at 0 %, scaffold + crane from 5 %, every piece textured (no grey engine shapes), lattice see-through, barbed wire masked, rope textured, hook hangs at the cable end and follows the trolley softly, cab closed, everything sinks at the end. Stop PIE: no Blueprint runtime errors.
 11. **Clean up:** temporary Blender collections (`TMP_*`), backup FBX files; then update this skill's "Kits" list and the lessons below (with the user's OK), give the commit message.
 
 ## Kits
