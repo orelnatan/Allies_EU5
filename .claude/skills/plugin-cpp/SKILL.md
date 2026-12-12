@@ -12,7 +12,8 @@ description: Safely changing the RTSUnitTemplate plugin's C++ code — where cod
 - So C++ changes are committed **in the plugin repo** (`git -C "Plugins/RTSRPGUn5ea1cf63ca70V9/Source" ...`), not the game repo.
 - **Rule: never commit or push yourself.** Only give the commit message (one per repo when both changed); the user commits and pushes by hand.
 - **Rule: stay on the default branch** (game repo: `master`, plugin repo: `main`). Never create or switch to another branch unless the user asks for it.
-- Template updates = `git fetch upstream` + merge into the fork (done before, e.g. "Merge upstream/main"). Keep our diffs small so merges stay easy.
+- Template updates = `git fetch upstream` + merge into the fork (done before, e.g. "Merge upstream/main"). Keep our diffs small so merges stay easy. **The audit after an update, the inventory of all our fork changes and the log of what upstream added are in the `upstream-update` skill.**
+- The repo holds **only `Source/`**: the plugin's `Content/` (assets) is the Fab copy and is never updated by a merge. New upstream features that load assets run without them.
 - `.uplugin` and `Config/` sit **outside** `Source/`, so they are not in either repo. Mention it if a change touches them.
 
 ## Where code lives
@@ -23,7 +24,7 @@ description: Safely changing the RTSUnitTemplate plugin's C++ code — where cod
 ## Rules for a change
 1. **Prefer Blueprint.** Touch C++ only for what Blueprint can't do: performance, Mass processors, new UPROPERTY/UFUNCTION exposure, engine-level behavior.
 2. **Smallest diff that works.** Don't reformat or reorder existing code, because that creates merge conflicts with upstream.
-3. Prefer **extension points**: `UPROPERTY(EditAnywhere, BlueprintReadWrite)` toggles that default to the old behavior, `BlueprintNativeEvent`/`BlueprintImplementableEvent` hooks, or a subclass, over rewriting template logic.
+3. Prefer **extension points**: `UPROPERTY(EditAnywhere, BlueprintReadWrite)` toggles that default to the old behavior, `BlueprintNativeEvent`/`BlueprintImplementableEvent` hooks, or a subclass, over rewriting template logic. Use existing template hooks first (e.g. `AWorkArea::IsPlacementAllowed` since 2026-12-12). For a **Mass processor** use a console variable (`TAutoConsoleVariable` in the `.cpp`) instead of a UPROPERTY: processors aren't edited in Blueprint, and it keeps the change `.cpp`-only (Live Coding) and switchable in PIE.
 4. Mark our edits with a comment `// Allies:` and a short reason, so they are easy to find during merges.
 5. Respect multiplayer: server-authoritative changes, `Replicated`/`ReplicatedUsing`, `Server`/`NetMulticast` RPCs as the surrounding code does.
 6. Mass code: follow the existing processor/fragment/tag patterns in `Mass/`. Mind processor execution order and game-thread vs worker-thread access.
@@ -48,4 +49,5 @@ For each change, tell the user: the files and functions touched, why, whether it
 - 2026-12-08 (construction sites Phase 2): to reuse a big inline template block, MOVE it into a function on the owning class (here `AWorkArea::SpawnConstructionUnit`) and call it from the old spot — one copy, behaviour unchanged, small merge surface. When behaviour looks wrong at runtime, measure it in PIE before fixing (ObjectTools on `/Memory/UEDPIE_0_...` actors + the template's `[Bauweg]`/`[BauplatzWeg]` log lines gave positions and states): it confirmed the "Idle but still driving" cause in one round.
 - Prefer Blueprint workarounds first and only touch C++ when the user agrees; the user asked to keep plugin changes minimal while a feature is being shaped.
 - Placement rules (ghost rotation, red ghost on units/buildings/fog, non-walkable site) live in `AWorkArea` (Placement category) and `AExtendedControllerBase`; all toggles default off and are switched on in `BP_WorkAreaBase` + each child work area.
+- 2026-12-12 (after the upstream update): upstream changed what `bResistPush` means (two heavy units now both make way), so tanks floated sideways when a dozer touched them. Fixed in `UnitSeparationProcessor.cpp` with `FClumpUnitInfo::bIsStanding` + CVar `rts.Separation.HeavyStandingHolds` (the standing heavy unit holds). `.cpp` only, Live Coding, worked first time. Details in `upstream-update` §4.
 - 2026-12-11 (camera step 2b): added `ACameraBase::MinZoomInArmLength`, which replaces the hard-coded 100 floor in `ZoomIn`. It defaults to 100, so behavior is unchanged until a Blueprint sets it. It's clamped with `FMath::Max`, so a fast scroll can't pass it. Only player zoom-in is limited; scripted zooms (`ZoomInToPosition`, third person, speak zoom) are left alone. A header change means a full build with the editor closed; it worked on the first build. After the build, the new property read its default (100) on the Blueprint CDO. Then: set it, compile the Blueprint, save, and check the live PIE actor (see the `mcp-cdo-compile` memory / `allies-unreal` lessons).

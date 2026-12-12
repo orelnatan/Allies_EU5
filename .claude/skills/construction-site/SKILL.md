@@ -35,6 +35,11 @@ Phase 1 built 2026-12-06, Phase 2 and Phase 3a (generic scenery) finished 2026-1
 - **HUD health bar:** drawn by the HUD (`AHUDBase`, `bEnableHealthBars`), not by the `Healthbar` widget component. Position = site actor location + `ConstructionHealthBarSettings.HeightOffset`; width ∝ footprint (`IndicatorFootprintBoxExtent` / `IndicatorFootprintCapsuleRadius`). Settings on `/Game/Framework/BP_RTSHudDrawer`.
 - **Dozer arrival:** `GoToBuildStateProcessor` measures the arrival distance from the area's footprint (`ConstructionUnitReachFactor`), so a site standing there before the dozer arrives does not trap it (the CC site capsule 164.5 sits inside the site obstacle).
 - **Control-bar thumbnail:** the selected unit's `UnitIcon`.
+- **Upstream update 2026-12-12 (see `upstream-update` §3):**
+  - **Helpers join:** a second/third dozer sent to a site that is already being built now joins it (new branch in `AWorkArea::HandleBuildArea` → `AddWorkerToArray`); before, the edge overlap threw helpers out. Active for us (`bConstructionUnitBuildsAlone = false`); with our speed fix (item 5 below) each working helper adds +50 %.
+  - **Worker fixes:** a dozer near the site but stuck for 1.5 s counts as arrived; a lost Build signal no longer freezes a worker (SwitchingState watchdog); no shuttling between a finished site and the base (`bFinalBuildingSpawned` counts as built); a dozer goes back to its site after a fight.
+  - **Placement:** a player drop is also refused by the new **cliff rule** (`PlayerCliffClearance` 250 on the controller, on by default; needs navmesh 2.5 m past the footprint) and by `AWorkArea::IsPlacementAllowed` (Blueprint hook, default true). The red/green grid needs an upstream material we don't have (no grid, only the offset arrow). If placement near rocks/cliffs/coast is refused without a visible reason, check the cliff rule first.
+  - The build-placement camera zoom (`BuildZoomPositionScale` 1.5) is a no-op with our 7500 camera.
 
 ## Plugin changes (fork, all marked `// Allies:`)
 1. **Footprint fix** (Phase 1, `ConstructionUnit.cpp` `SeedIndicatorFootprint`): reads the building's `BoxCollision` box × its relative scale (Mass uses the scaled extent) → site health bar/ring match the finished building.

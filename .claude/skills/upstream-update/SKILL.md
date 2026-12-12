@@ -1,0 +1,109 @@
+---
+name: upstream-update
+description: Template update ("fork update upstream") sessions for the RTSUnitTemplate plugin — when Silvan publishes a new version and the user has merged upstream/main into the fork. How to audit an update (range, lost fork edits, merge-made edits, Blueprint-breaking changes, new on-by-default switches, assets missing from the plugin Content folder), the inventory of every fork change that must survive a merge, the per-update log of what upstream added (so we never re-implement something the template already has), and every problem found after an update with its fix (2026-12-12: bResistPush rule change → tanks floating sideways). Use when the user says a fork/upstream/template update happened, pastes Silvan's release notes, something broke after a rebase/merge, or before building a feature that the template might already have (turrets, flamethrower, placement grid, death VFX, player colours, languages, transport landing, ...).
+---
+
+# Upstream (template) updates
+
+Silvan (upstream, `github.com/SilvanTeufel/RTSUnitTemplate`) ships updates every few weeks and posts release notes on Discord. **The user does the merge, the rebuild and the push** (plugin repo `Plugins/RTSRPGUn5ea1cf63ca70V9/Source`, branch `main`, remote `origin` = fork, `upstream` = Silvan). Our job: audit what changed, find what touches our work, fix what broke, and log it here.
+Rules from `plugin-cpp` apply: never commit, push, build or run Live Coding ourselves; plan first and wait for the user's OK; mark C++ edits `// Allies:`.
+
+## 1. Audit procedure (read-only, do it at the start of every update session)
+1. **Find the range.** `git -C <plugin> log --first-parent --merges --format="%h %ad %s (%p)"`. The newest merge `M` has parents `M^1` (our fork before) and `M^2` (new upstream tip). The previous merge's `^2` is the old upstream tip `U0`. Upstream's change = `git diff U0 M^2`.
+2. **Size and files:** `git diff --stat=200 U0 M^2`. Release notes on Discord are a summary; the diff is the truth.
+3. **Nothing of ours lost:** compare `git diff --stat U0 M^1` (our fork diff before) with `git diff --stat M^2 M` (our fork diff after). Same file set = nothing dropped. Then `git grep -c "Allies:" M -- .` and compare per-file counts with the inventory below.
+   - Edits that live **inside earlier merge commits** (not in a normal fork commit) still show up in step 3; find their origin with `git diff --stat M^2 M` per merge, or `git log -- <file>`. Example: our 2026-10-22 hop fix (`be5a28c2`) shows as "fork diff" in `UnitSeparationProcessor`, `UnitApplyMassMovementProcessor`, `ActorTransformSyncProcessor`.
+4. **Code in the DLL:** `Plugins/RTSRPGUn5ea1cf63ca70V9/Binaries/Win64/UnrealEditor-RTSUnitTemplate.dll` must be newer than the merge.
+5. **Blueprint breakers** (most likely way an update breaks the project):
+   - new **required** widget bindings: `git diff U0 M^2 -- RTSUnitTemplate/Public | Select-String '^\+.*BindWidget'` → every hit must be `BindWidgetOptional`, otherwise WBP children fail to compile.
+   - removed / renamed `UPROPERTY` / `UFUNCTION` in `Public/` (lines starting with `-`): any Blueprint node using them breaks.
+   - semantic changes of a flag our Blueprints set (see §4: `bResistPush`). Grep the diff for every property in "Our Blueprint settings that depend on template semantics" below.
+6. **New on-by-default behaviour:** `git diff -U0 U0 M^2 -- RTSUnitTemplate/Public | Select-String '^\+\s*(bool\s+b\w+\s*=\s*true|float\s+\w+\s*=)'`. Each new `= true` / non-zero value is live in our game right away.
+7. **Missing assets:** the git repo covers **only `Source/`**. The plugin's `Content/`, `Config/`, `Resources/` and `.uplugin` are the Fab copy (Content dated 2026-09-29) and **are never updated by a merge**. Grep new code for hard-coded paths `'"/[A-Za-z]+/[^"]*"'` and test each with `Test-Path` under `Plugins/RTSRPGUn5ea1cf63ca70V9/Content/` (`/RTSUnitTemplate/...` → `Content/...`). Missing = the feature runs without its asset (grid off, no material, etc.). New Content comes only from Silvan (Fab update or his Google link, see the plugin README).
+8. **Overlap with our edits:** for every file in the inventory, read upstream's diff of that file next to our `// Allies:` blocks (e.g. `AWorkArea::HandleBuildArea`, `DropWorkAreaForUnit`, the separation processor).
+9. Report to the user: verdict (critical or not), what touches our work (with the setting to change if it hurts), what's irrelevant now, what to test in PIE.
+
+## 2. Fork inventory (must survive every merge)
+Our own plugin commits (`git log --first-parent --no-merges --author=Orel`), newest first:
+| Commit | What | Files |
+|---|---|---|
+| (2026-12-12) | Heavy standing unit holds vs another heavy (CVar `rts.Separation.HeavyStandingHolds`), §4 | `Mass/Avoidance/UnitSeparationProcessor.cpp` |
+| `b02e20ec` | `ACameraBase::MinZoomInArmLength` | `CameraBase.h/.cpp` |
+| `93628b32` | Build speed bonus counts only dozers in `Build` state | `UnitStateProcessor.cpp` |
+| `8bf22a0e` | Construction site at placement (`bSpawnConstructionUnitOnPlacement`, `SpawnConstructionUnit`, AI orphan cleanup, Dead-handler guard) | `WorkArea.h/.cpp`, `ExtendedControllerBase.cpp`, `UnitStateProcessor.cpp` |
+| `967c127c` | Site footprint from the scaled `BoxCollision` box | `ConstructionUnit.cpp` |
+| `b22ae895`, `17c79826`, `8c0449e9` | Generals placement rules (red ghost on units / buildings / sites / fog, non-walkable site, terrain rule), ghost rotation with held LMB | `WorkArea.h/.cpp`, `ExtendedControllerBase.h/.cpp` |
+| `8d18efe2`, `19651d02` | Hover: no hover over the control bar, fogged enemies not hoverable (fog gate) | `MassUnitHoverProcessor.cpp`, `HUDBase.cpp` |
+| `44192c17`, `fcc08653`, `9f48260a` | Minimap: fixed square while rotating, left click sends units, right click pans | `MinimapWidget.cpp`, controllers |
+| `d108836b`, `ac71942b`, `1ea9fe97` | One move marker at the click, no selection rings, health bar on hover | `HUDBase`, controllers |
+| `be5a28c2` | Anti-hop: no character depenetration on top of Mass, Idle stays in separation, separation every frame (`ExecutionInterval 0`), sidestep capped (`MaxSidestepSpeed`), Mass snaps teleport physics | `UnitBase.cpp`, `UnitSeparationProcessor.h/.cpp`, `UnitApplyMassMovementProcessor.h/.cpp`, `ActorTransformSyncProcessor.cpp` |
+| `ee5bcc48`, `273a4c09` | Zoom-out cap `MaxZoomOutArmLength`, follow landscape only, edge scroll ignores height | camera |
+| `9d64626c` | Marquee selects on release | `HUDBase`, controllers |
+| (GoToBase) | Dozer stops when its site dies (`StopMovement` in the no-base branch) | `GoToBaseStateProcessor.cpp` |
+Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, replaced by `17c79826`), `e337c25e` + `b9c9cf63` (left-click orders).
+
+**Our Blueprint settings that depend on template semantics** (re-check each one against the diff on every update):
+- `bResistPush = true` on the `MassActorBindingComponent` of `BP_VehicleUnitBase`, `BP_Sherman_M4`, `BP_Caterpillar_D7_Dozer` (infantry: false). See §4.
+- Work areas: `bHideMeshOnBuildStart`, `bSpawnConstructionUnitOnPlacement`, `ConstructionUnitReachFactor 0.5`, `bConstructionUnitBuildsAlone = false`, `MaxWorkerCount 3`.
+- Construction sites: `MinConstructionScale = MaxConstructionScale = 1`, zeroed rotate/oscillate/pulsate.
+- Camera (`BP_RTSCameraPawn`): FOV 40, tilt −55, `ZoomPosition` = `MaxZoomOutArmLength` = `ZoomOutPosition` = 7500, `MinZoomInArmLength` 4000, `EdgeScrollSpeedScale` 1.4.
+- Placement toggles on `BP_WorkAreaBase` + each child work area (all default off in C++).
+
+## 3. Update log — what upstream added (check here before building anything)
+### 2026-12-12 merge `1f66d279` (upstream `7d1f9752` → `390034ba`, 144 files, +12.3K lines)
+| Feature | Where (class / property) | Default | Notes for Allies |
+|---|---|---|---|
+| **Placement grid** (red/green cells + orange offset arrow while dragging) | `UBuildPlacementPreviewComponent` (created on the local controller), `AExtendedControllerBase::bShowBuildPlacementPreview`, `BuildPlacementPreviewClass`, `ComputeBuildPlacementMask` | on | Needs `/RTSUnitTemplate/RTSUnitTemplate/Materials/BuildGrid/M_BuildPlacementGrid` — **missing in our Content** → log `[BuildPreview] grid material missing`, grid off, arrow stays. Console `RTS.BuildGrid 0`. Grid only reads the drop rules, it doesn't add any. |
+| **Player cliff rule** | `AExtendedControllerBase::PlayerCliffClearance` (250), `BuildCliffCellSize` 100, `BuildCliffObstacleMargin` 450, `IsTooCloseToBuildCliff`, `GetBuildCliffRule` | **on (250)** | Drop refused if no navmesh within 2.5 m of the footprint. Gaps made by buildings/work areas don't count; rocks, trees, water, map edges may. Overlaps our terrain rule. Open: test near cliffs/rocks/coast; 0 on our controller BP turns it off. |
+| **Placement hook** | `AWorkArea::IsPlacementAllowed(FText& OutReason)` BlueprintNativeEvent, asked while dragging (flash) and in `DropWorkAreaForUnit` (reject) | returns true | Future: our placement rules could move into a Blueprint override here and shrink our C++ diff. |
+| Build material tint per area | `AWorkArea::BuildColorTint`, `ColorTintParameterName` | alpha 0 = off | — |
+| Extensions auto-fit per side, mirrored side offset | `ABuildingBase::GetExtensionSideDistances`, `bExtensionMirrorSideOffset` | — | — |
+| Relocating (flying) bases update roads + workers | `ABuildingBase::WatchBaseRelocation` | — | — |
+| **Helpers join a site already being built** | new branch in `AWorkArea::HandleBuildArea` (`AddWorkerToArray`) | active for us | Fits our design (`MaxWorkerCount 3`, +50 % per extra dozer, counted only in `Build` state). One dozer per building = `MaxWorkerCount 1` or `AllowAddingWorkers false`. |
+| Worker fixes | `GoToBuildStateProcessor` (SwitchingState watchdog; near + stuck 1.5 s = arrived), `GoToBase` (no shuttle when the building stands), `BuildingAvailable` counts `bFinalBuildingSpawned`, workers resume the job after combat (`PlaceholderSignal = GoToBuild`), fixed repair slots (`RepairSlot`) | — | All good for dozers. |
+| Followers fight within a leash and return | `FollowEngageLeash` 2500, `PassiveFollowEngageLeash` 1200, `IdleStateProcessor::FollowReturnHysteresis` | — | — |
+| Idle allies react to a spotted enemy | `UDetectionProcessor::AllyAlertRadius` 900 | on | — |
+| Flyers formation above ground units | `AControllerBase::bLayerFlyersAboveGround` | on | — |
+| Air height avoidance | `UUnitSeparationProcessor::bAirHeightAvoidance` + `AirAvoid*` | on | — |
+| Separation by box footprint | `UUnitSeparationProcessor::bUseBoxShapeForSeparation` (units with a `BoxCollision`-tagged box) | on | — |
+| Smooth separation push (spread over frames) | `SpreadPush` in `UnitSeparationProcessor` | — | Overlaps our anti-hop fix (`ExecutionInterval 0` → share = dt/0.01, so weaker above 100 FPS). Works; candidate to drop ours later. |
+| **`bResistPush` rule changed** | `UnitSeparationProcessor` yield rule | — | **Broke our vehicles**, see §4. |
+| **Flamethrower** (cone damage + burn) | `AUnitBase::Flamethrower` (`FFlamethrowerSettings`: `bEnabled`, `ConeHalfAngle`, `BurnDuration`, `BurnDamageFraction`, `FlameMaterial`, `FlameSound`, ...), `UFlamethrowerProcessor`, `UFlamethrowerSubsystem` | off | WW2: M2 flamethrower, Crocodile. Fires no projectile when enabled. |
+| **Turrets / aim / sway in one mesh, driven by the material** (vertex animation via ISM custom data) | `UMassActorBindingComponent::VertexTurret` (yaw turret), `VertexTurrets3D` (ball turrets, air/ground filter, alternating barrels), `VertexAim` (pitch), `BodySway` (hover bob, tilt, recoil, banking); `MulticastAimTurretsAt`; `UGameplayAbilityBase::bAimVertexTurretsAtCastTarget` | off | **Sherman turret/gun:** check this before building our own turret logic. Needs a material that reads the custom-data indices (25+, 36, 37, 40). |
+| **Death VFX overhaul** | `APerformanceUnit::LayeredDeadVFX` (`FLayeredDeathVFX`), shock-wave decal (`DeathShockwave*`), blast, `UDeathVFXBudgetSubsystem` (`rts.DeathVFX.*`) | empty = legacy | Old `DeadVFX` / `DeadVFXArray` still work (moved to "Legacy"). Shock-wave material `M_DeathShockwave_AH` is upstream Content. |
+| Flying transporters land to load/unload | `ATransportUnit::LandingMode`, `bLandToLoad`, `LandingDustMaterial`, `Landed/TakeOffAnimationTable` | off | — |
+| Boss roars | `AUnitBase::RoarSound`, `bRoarOnSight` | on, but no sound = nothing | — |
+| Twin shots aligned to shooter, crash pose on ground hit | `AProjectile` | — | — |
+| Queue-once abilities, activation montage | `UGameplayAbilityBase::bQueueOnlyOnce`, `ActivationMontage` | off | — |
+| Pixel-accurate hover | `AUnitBase::bPreciseHover` (ray vs. mesh triangles, needs Chaos/PhysicsCore) | off (opt-in) | Useful for odd-shaped buildings. Our fog gate still applies. |
+| Player colours, patterns, crests, glow, vividness + 3D preview | `AResourceGameState::TeamColors`, `TeamEmissiveColors`, `TeamColorVividness`, `CrestPlacementTable`, `APlayerColorPreviewActor` | — | Needs upstream Content. |
+| Language selection, localized ability texts | `URTSLanguageSubsystem`, `UMenuButtonLayout` | — | — |
+| Defeat screen: Spectate, Retry Nearby (same seed), Exit; instant surrender | `UWinLoseWidget`, `ACameraControllerBase::RequestRetryNearby`, `MatchEndServerTime`, `MatchEndKills` | — | Needs upstream widgets. |
+| Difficulty paces enemy waves | `StartLoadoutTypes`: `EnemyWaveIntervalMultiplier`, `EnemyCountMultiplier`, `EnemyGraceSeconds` | — | — |
+| Solo: no countdown for selection / talent pause | `bTimeLimitOnlyInMultiplayer`, `bTalentPauseTimeLimitOnlyInMultiplayer` | on | — |
+| **"Select Army"** key/button (Zero Hour's Q) | `AExtendedControllerBase::SelectAllCombatUnits`, `ERTSKeyAction::SelectAllCombat`, button in `TaggedUnitSelector` | — | Use instead of writing our own. |
+| Ctrl+click on unit buttons, camera speed sliders | `ACameraBase::GetUserPanSpeed/SetUserPanSpeed` (GameUserSettings `[RTSUnitTemplate] CameraKeySpeed/CameraEdgeSpeed`, 0.25–3, default 1) | 1 | Pan acceleration now scales with the speed factor (our `EdgeScrollSpeedScale` 1.4 → edge scroll ramps 1.4× faster). |
+| Build-placement zoom | `ACameraBase::BuildZoomPositionScale` 1.5 (zoom-in to `ZoomPosition` × 1.5 while dragging) | 1.5 | **No-op for us**: `ZoomInToPosition` only zooms in; 7500 × 1.5 > our max arm. |
+| CameraUnit steering with right mouse | `ACameraControllerBase::bSteerCameraUnitWithRightMouse` | off | — |
+| Story portraits lip-sync | `UStoryWidgetBase` | — | For campaigns later. |
+| Letterboxed loading screen (ultrawide) | `ULoadingWidget` | — | — |
+| Loss condition counts early deaths, match clock freezes | `TagsEverAliveMap`, `GameTimerWidget` | — | — |
+| **Diagnostics** | console `RTS.Diag.Unit` (`UnitDiagCommand.cpp`), `RTS.SeparationDiag 1`, `[HotkeyDiag]` log on Tab | — | Use these before adding our own logs. |
+| Build.cs | + `Chaos`, `PhysicsCore` | — | — |
+
+Older updates (before this skill existed) already brought: start loadout, difficulty and lobby AI slots, key layouts, auto abilities, weather actor, logistics roads/pipelines, procedural maps, talent pause, under-attack minimap alerts, unit stats tooltip, story widgets. Grep the source before building any of these.
+
+## 4. Problems found after updates, and fixes
+### 2026-12-12: tanks float sideways when a dozer drives into them
+- **Symptom:** a dozer touching infantry makes the soldier step aside (fine), but a dozer touching a Sherman pushes the tank sideways ("floating").
+- **Our earlier fix (before the update):** `bResistPush = true` on the vehicles' `MassActorBindingComponent` (a Blueprint setting, not code). Old rule: a `bResistPush` unit is **never** pushed.
+- **Cause:** upstream (`ecc4cf09`, 2026-12-11) changed the rule in `UUnitSeparationProcessor::Execute` to `bAYields = !A.bResistPush || B.bResistPush`: it only protects against **lighter** units; two heavy units both make way (so two heavy units can't stay stuck inside each other). Dozer and Sherman are both heavy → both pushed. Turning the flag off doesn't help either: then both are normal units and both make way, and the dozer would also hop away from infantry.
+- **Fix (plugin `.cpp` only, Live Coding, tested OK by the user):** `FClumpUnitInfo::bIsStanding` (only computed for `bResistPush` units: Idle, Build, Repair, ResourceExtraction, or Attack/Pause without `bCanMoveWhileAttacking`). Between two heavy units where exactly one stands, the standing one holds and only the moving one makes way. Both standing or both moving → upstream rule (both make way). Switch: console `rts.Separation.HeavyStandingHolds` (1 = ours, default; 0 = upstream).
+- **Why a CVar, not a UPROPERTY:** Mass processors are not edited in Blueprint (their CDO settings live in ini), and a CVar keeps the change `.cpp`-only (no header → no full build) and lets the user compare both rules live in PIE.
+- **Lesson:** an update can change what a flag **means** without renaming it. Keep the list "Our Blueprint settings that depend on template semantics" (§2) and grep the diff for each one.
+
+## 5. Lessons
+- The Discord notes are short and sometimes pasted twice or with stray lines. Audit the diff, not the post.
+- The user's editor is live: values can change between two reads (the user toggled `bResistPush` while we talked). Re-read right before advising, and say when a value differs from what was read earlier.
+- A parent Blueprint default doesn't reach children that store their own value. Set flags like `bResistPush` on the base and on each existing child, compile, save, check in PIE (see `allies-unreal`).
+- The wiki `.md` in the plugin repo can be replaced by a newer export (2026-12-12 16:33: rewritten, ~7000 → ~5000 lines, not by Claude). It shows as a modified file in the plugin repo; leave it out of our commits unless the user replaced it on purpose.

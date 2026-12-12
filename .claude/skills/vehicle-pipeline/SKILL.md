@@ -28,6 +28,8 @@ Export **one FBX per state**, same pivots, and texture paths relative (`//Textur
 ## 3. Unreal
 - Unit Blueprint from `BP_VehicleUnitBase` (see the `rts-template` skill). Import is done by the user, then wire-up goes through the `allies-unreal` skill.
 - Health-based mesh swapping between the states is Blueprint logic: make it its own roadmap step (event graph).
+- **Heavy unit flag:** every vehicle needs `bResistPush = true` on its `MassActorBindingComponent` (set on `BP_VehicleUnitBase` **and** on the child, because a child keeps its own value; compile, save, check in PIE). Then infantry steps aside for it, and a parked vehicle holds when another vehicle drives into it (our separation rule, see `upstream-update` §4). Without it, vehicles hop/float aside when touched.
+- **Turret, gun pitch, recoil, body sway:** the template can animate these inside one mesh through the material (`MassActorBindingComponent` → `VertexTurret`, `VertexTurrets3D`, `VertexAim`, `BodySway`, added 2026-12-11). Check that option before building our own turret logic for the Sherman or other tanks. Flamethrower vehicles: `AUnitBase::Flamethrower`.
 
 ## Scale standard (agreed 2026-12-11)
 **Units use *Generals: Zero Hour* game sizes, approved by eye, not real-world sizes (1 Unreal unit = 1 cm).**

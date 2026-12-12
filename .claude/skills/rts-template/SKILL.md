@@ -7,7 +7,9 @@ description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and 
 
 - Plugin: `Plugins/RTSRPGUn5ea1cf63ca70V9/` (v6.7.6, module `RTSUnitTemplate`, Runtime). C++ headers in `Source/RTSUnitTemplate/Public/<Area>/`, implementations in `Private/<Area>/`.
 - Blueprint-first: C++ classes are parents and the project subclasses them in Blueprint. **Change behavior in Blueprint first. Use C++ only when Blueprint can't do it** (then use the `plugin-cpp` skill).
-- Wiki (official docs, ~300 KB, ~7000 lines): `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md`. **Never read it whole.** Grep for the class name (e.g. `### **AWorkArea**`) and read that section with Read offset/limit. The source `.h` is often more precise than the wiki.
+- **Before building a feature, check the `upstream-update` skill §3**: the template keeps gaining features (turrets in one mesh, flamethrower, placement grid, death VFX, select-army key, player colours, …).
+- Plugin `Content/` (assets) is the Fab copy from 2026-09-29 and is not in git; features added later that need upstream assets run without them.
+- Wiki (official docs, ~300 KB; a newer export landed 2026-12-12, ~5000 lines): `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md`. **Never read it whole.** Grep for the class name (e.g. `### **AWorkArea**`) and read that section with Read offset/limit. The source `.h` is often more precise than the wiki.
 
 ## Project base classes (`/Game/Bases`, `/Game/Framework`)
 | Project Blueprint | C++ parent | Role |
@@ -30,7 +32,10 @@ Check a parent live with `BlueprintTools.get_parent`.
 | System | Wiki section (grep the heading) | Source |
 |---|---|---|
 | Buildings, ISM mode (`bUseSkeletalMovement`, `AdditionalISMNames`, `YawChaseISMName`) | `ABuildingBase`, `Mass Building States` | `Characters/Unit/BuildingBase.h`, `Mass/MassUnitPlacementProcessor` |
-| Build sites, ghost placement, construction | `AWorkArea`, `AConstructionUnit`, `Mass Worker States` (`UBuildStateProcessor`, `UGoToBuildStateProcessor`) | `Actors/WorkArea.h` |
+| Build sites, ghost placement, construction | `AWorkArea`, `AConstructionUnit`, `Mass Worker States` (`UBuildStateProcessor`, `UGoToBuildStateProcessor`) | `Actors/WorkArea.h`; drop rules in `AExtendedControllerBase::DropWorkAreaForUnit` (incl. player cliff rule `PlayerCliffClearance`), hook `AWorkArea::IsPlacementAllowed`, grid `Components/BuildPlacementPreviewComponent.h` |
+| Unit separation / pushing | `Mass Avoidance` | `Mass/Avoidance/UnitSeparationProcessor.cpp`; heavy units = `UMassActorBindingComponent::bResistPush` (our rule: the standing heavy one holds, CVar `rts.Separation.HeavyStandingHolds`) |
+| Turrets, weapon aim, body sway (material-driven), flamethrower | — (new 2026-12-11) | `UMassActorBindingComponent::VertexTurret / VertexTurrets3D / VertexAim / BodySway`; `AUnitBase::Flamethrower`, `Mass/Flamethrower/` |
+| Death VFX | — | `APerformanceUnit::LayeredDeadVFX`, `DeathShockwave*`, `System/DeathVFXBudgetSubsystem.h` |
 | Workers, resources, economy | `AWorkResource`, `AWorkingUnitBase`, `AResourceGameMode`, `UResourceAttributeSet`, `FBuildingCost` | `Actors/WorkResource.h`, `GAS/ResourceAttributeSet.h` |
 | Abilities, attributes, costs | `GAS Module`, `UGameplayAbilityBase`, `UAttributeSetBase`, `FAbilityCostData` | `GAS/` |
 | Unit AI states (idle, chase, attack, patrol, death) | `Mass States Technical Documentation` | `Mass/States/` |
@@ -56,3 +61,6 @@ Check a parent live with `BlueprintTools.get_parent`.
 - Health bars are drawn by the HUD (`AHUDBase`, `bEnableHealthBars` on `BP_RTSHudDrawer`), not by the `Healthbar` widget component (which has no widget class on any project unit). Per-type styles: `Building/Construction/Flying/GroundHealthBarSettings`; size ∝ the unit's footprint (Mass box extent if a `BoxCollision` box exists, else capsule radius).
 - Mass captures a tagged `BoxCollision` box **scaled** (`GetScaledBoxExtent`). Some template code (and comments) still assume unscaled; our Command Center box is a 64 cm cube scaled 6.57 × 5.23 × 0.86, so check scale whenever a box-based size looks wrong.
 - The control bar shows the selected unit's `UnitIcon`.
+- **Separation, who makes way (since 2026-12-12):** a `bResistPush` unit holds against lighter units. Between two heavy units, the standing one holds and the moving one steers (our fork rule); when both stand or both move, both make way (upstream). Vehicles have `bResistPush` on, infantry off.
+- **Several dozers on one site:** since 2026-12-11 a helper sent to a site already being built joins it (`HandleBuildArea`). The build speed bonus counts only dozers in `Build` state (our fork); limit with `MaxWorkerCount` / `AllowAddingWorkers`.
+- Diagnostics built in: `RTS.Diag.Unit`, `RTS.SeparationDiag 1`, `RTS.BuildGrid 0/1`.

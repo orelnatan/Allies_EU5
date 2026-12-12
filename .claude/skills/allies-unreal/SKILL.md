@@ -86,6 +86,7 @@ def run():
 - UMG: always `ObjectTools.list_properties` before `set_properties` (property names can't be guessed).
 
 ## Lessons log (append after real tasks, with the user's OK)
+- 2026-12-12: the user edits in the open editor while we talk. A value read a few minutes ago can be different now (`bResistPush` was on, then off, then on again). Re-read right before advising, and say so when it changed. Reading a flag on several Blueprints at once: ProgrammaticToolset with `ActorTools.get_components` on each CDO, then `ObjectTools.get_properties` on `CDO:MassActorBindingComponent`; `execute_tool` returns a dict, so `json.dumps(..., default=str)` before regex (`import json, re` is allowed).
 - Camera `ZoomPosition` must not be tiny, or building placement zooms into the ground. It was 2500; since 2026-12-11 it is 7500, with FOV 40, tilt −55, and max zoom-out = start = 7500. See the scale standard in the building doc §2.1.
 - WorkArea mesh Object Type = WorldDynamic and `BuildZOffset` = 0, otherwise finished buildings float.
 - Ghost materials: Masked + DitherTemporalAA (Nanite keeps detail, TSR keeps it sharp). Shared runtime ghost MIs live in `Content/Assets/GhostDragMaterails`.
