@@ -1,13 +1,21 @@
 ---
 name: building-pipeline
-description: Turning a building 3D model into a working RTS building — Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, or when fixing or re-exporting an existing one (Command Center, Barracks, Supply Center, War Factory, …).
+description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules (made in Blender from Brand New, never in Tripo), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, or when fixing or re-exporting an existing one (Command Center, Barracks, Supply Center, War Factory, …).
 ---
 
 # Building pipeline (Blender → Unreal)
 
 **The source of truth is** `Content/Workflows/Building Pipeline – Blender → Unreal.md` (Steps 0–6 + Pitfalls). Read the step you're working on from it. Don't work from memory. This skill adds the session routine and lessons not yet in the doc.
 
+## Generation standard (locked 2026-12-13; details and test data in doc §0.4–0.5)
+- **Tripo:** HD Model, H3.1 "Refined & Reliable", **4K**, **PBR ON**, **Triangle**, **200K**. The same for every building.
+- **Never decimate a Tripo mesh** (no Decimate, Remesh or Voxel): its texture is baked to those exact triangles and gets stretched. For fewer triangles, regenerate in Tripo. Cut, separate, delete and push are fine.
+- **Unreal:** `MaxTextureSize = 2048` on every building texture (4K master kept inside), Nanite on for rigid parts.
+- **Damage states:** never from Tripo. Made in Blender as a chain (Brand New → Light → Heavy → Wreck), same UVs, same texture set, plus a shared tileable damage material, a second slot for cut faces, and decals.
+- Don't argue for lower triangle counts or 4K-in-game again without new evidence. The user approved this standard after testing it.
+
 ## Routine
+0. **Gate check (doc §1.1 step 0)** before any Blender work: Tripo recipe used, 4 PBR maps at 4K, Blender count ~200K.
 1. **Ask the user first** (the doc requires it): which parts move and how, whether doors let units in/out, whether there is a flag/cloth.
 2. Present the roadmap using the doc's steps, with event-graph or animation logic as separate steps. **Wait for the OK.**
 3. Blender work goes through the `blender` MCP (`execute_blender_code`, `look`). Check `get_scene_info` first and the file path (`bpy.data.filepath`).
@@ -24,7 +32,7 @@ description: Turning a building 3D model into a working RTS building — Blender
 
 ## Paths
 - Blender side: `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<BuildingName>\` (the `.blend`, the `SM_<Building>.fbx`, `Textures\`, `Origin\`).
-  The Command Center's working folder is currently `US_Command_Center - 200K TRG`.
+  The Command Center's working folder is `US_Command_Center\` (`US_Command_Center.blend`; `US_Command_Center_DecimateTest.blend` is a throwaway test copy from 2026-12-13).
 - Unreal side: `/Game/Factions/<Faction>/Buildings/<BuildingName>/`.
 
 ## Scale standard (2026-12-11)
@@ -47,6 +55,14 @@ description: Turning a building 3D model into a working RTS building — Blender
   `[(i.name, i.filepath, os.path.exists(bpy.path.abspath(i.filepath))) for i in bpy.data.images]`
 - Command Center doors (`SM_CC_Door_L` / `_R`) are sliding panels parented to `SM_CC_Body`, with their pivot at the bottom edge. They meet at X = −36.4. Open = slide ±(their width) along Blender X, which is actor ±Y in Unreal after BodyYaw +90. The original closed positions are stored as the custom property `closed_loc`.
 - In Blender, move parented parts via `matrix_world` (world-space deltas), not `location`.
+
+## Lessons log
+- **2026-12-13, texture/triangle standard (US Command Center):**
+  - 2K vs 4K: Max Texture Size 2048 ↔ 0 switched live via `ObjectTools.set_properties`; it applies at once (the texture editor shows "Displayed 2048"). The user saw no difference in PIE, even at closest zoom.
+  - Decimate test in a copy `.blend`: Planar barely reduces Tripo meshes (noisy surfaces); Collapse to 100K/70K stretched the texture and made the shading wavy. Only the original looked right.
+  - `NaniteStats` in PIE: the whole frame draws ~125K triangles at closest zoom and ~93K zoomed out.
+  - `StaticMeshTools.get_triangle_count` on Nanite meshes returns the fallback count (CC ~39K total), not the source (~205K). Use Blender for the real count.
+  - The user's eyes are the final judge, but only at the game camera in PIE. Tripo and Blender close-ups mislead in both directions.
 
 ## Open issue: projectiles and air units hitting buildings (solve when artillery / air units exist)
 Investigated 2026-12-06, deliberately postponed by the user until it can be tested with real artillery, missiles and air units. **Blender needs nothing for this:** keep the current rule (ground-level UCX boxes only, no roof boxes). Roof collision would not help and would break clicks.

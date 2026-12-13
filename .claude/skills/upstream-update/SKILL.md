@@ -61,9 +61,10 @@ Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, 
 | Relocating (flying) bases update roads + workers | `ABuildingBase::WatchBaseRelocation` | — | — |
 | **Helpers join a site already being built** | new branch in `AWorkArea::HandleBuildArea` (`AddWorkerToArray`) | active for us | Fits our design (`MaxWorkerCount 3`, +50 % per extra dozer, counted only in `Build` state). One dozer per building = `MaxWorkerCount 1` or `AllowAddingWorkers false`. |
 | Worker fixes | `GoToBuildStateProcessor` (SwitchingState watchdog; near + stuck 1.5 s = arrived), `GoToBase` (no shuttle when the building stands), `BuildingAvailable` counts `bFinalBuildingSpawned`, workers resume the job after combat (`PlaceholderSignal = GoToBuild`), fixed repair slots (`RepairSlot`) | — | All good for dozers. |
-| Followers fight within a leash and return | `FollowEngageLeash` 2500, `PassiveFollowEngageLeash` 1200, `IdleStateProcessor::FollowReturnHysteresis` | — | — |
+| Followers fight within a leash and return | `FollowEngageLeash` 2500, `PassiveFollowEngageLeash` 1200, `IdleStateProcessor::FollowReturnHysteresis` | — | Followers used to only follow; now they engage enemies within the leash, then go back to their slot. |
+| **Leader ring** (the unit others follow) | `UFollowedUnitMarkerProcessor` (new), drawn by `AHUDBase::DrawFollowedLeaders`: thin ring + three turning chevrons; settings in `DefaultGame.ini` `[/Script/RTSUnitTemplate.FollowedUnitMarkerProcessor]` (line width, update interval, ...) | on, own team only | Summoned units (e.g. a leader's interceptors) don't count. The follow **order** itself is old (see "Existed before" below). |
 | Idle allies react to a spotted enemy | `UDetectionProcessor::AllyAlertRadius` 900 | on | — |
-| Flyers formation above ground units | `AControllerBase::bLayerFlyersAboveGround` | on | — |
+| Flyers formation above ground units | `AControllerBase::bLayerFlyersAboveGround` | on | Mixed groups: flyers take slots of their own layer above the ground units (also in drawn formation lines). |
 | Air height avoidance | `UUnitSeparationProcessor::bAirHeightAvoidance` + `AirAvoid*` | on | — |
 | Separation by box footprint | `UUnitSeparationProcessor::bUseBoxShapeForSeparation` (units with a `BoxCollision`-tagged box) | on | — |
 | Smooth separation push (spread over frames) | `SpreadPush` in `UnitSeparationProcessor` | — | Overlaps our anti-hop fix (`ExecutionInterval 0` → share = dt/0.01, so weaker above 100 FPS). Works; candidate to drop ours later. |
@@ -91,6 +92,19 @@ Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, 
 | **Diagnostics** | console `RTS.Diag.Unit` (`UnitDiagCommand.cpp`), `RTS.SeparationDiag 1`, `[HotkeyDiag]` log on Tab | — | Use these before adding our own logs. |
 | Build.cs | + `Chaos`, `PhysicsCore` | — | — |
 
+**Existed before this update, noticed by the user 2026-12-12 (don't re-implement):**
+| Feature | Where | Since | Notes |
+|---|---|---|---|
+| **Draw a formation** (hold RMB with units selected, draw a path, the units line up along it; hold LMB = attack-move line) | `ACustomControllerBase::BeginFormationLineDrag` / `UpdateFormationLineDrag` / `FinishFormationLineDrag`, `BuildFormationLineOrder`, preview drawn by `AHUDBase` (`bFormationLineActive`, `ClearFormationLine`). Settings on the controller: `FormationLineHoldTime` 0.25 s, `FormationLineDragThreshold` 150, `FormationLineDragThresholdPixels` 30, `FormationLineMaxLength` 20000, `bFormationLineEnforceMinSpacing` true | `9dcdacb4` 2026-07-31 "Formations and more" | Needs at least 2 selected units. |
+| **Follow a leader** (units selected, RMB on one of your own units: the selection follows it) | `ACustomControllerBase::ExecuteFollowCommand` → `Server_SetUnitsFollowTarget` (+ `ScheduleFollowRetry`), `AUnitBase::ApplyFollowTarget`, Mass `FriendlyTargetEntity`, signals `HandleUpdateFollowMovement` / `HandleCheckFollowAssigned` in `UnitStateProcessor` | 2026-06 | The ring and the leash fighting are new (table above). |
+
+**To handle later (the user's list, 2026-12-12):**
+- Decide how we use the drawn formation and follow-a-leader in Allies (keep as is, tune the settings, or turn off).
+- RMB on a friendly unit now means "follow". When we add repair, healing or loading into transports, check which command wins for each unit type (e.g. a dozer right-clicking a damaged tank must repair, not follow).
+- Placement: test the cliff rule near rocks/cliffs/coast; decide on the grid (needs Silvan's Content) and the `IsPlacementAllowed` hook for our rules.
+- Separation: our anti-hop fix vs upstream's `SpreadPush` (candidate to drop ours after a test).
+- WW2 features to use later: turrets/aim/recoil in one mesh (Sherman), flamethrower, Select Army key, death VFX, player colours, languages, defeat screen.
+
 Older updates (before this skill existed) already brought: start loadout, difficulty and lobby AI slots, key layouts, auto abilities, weather actor, logistics roads/pipelines, procedural maps, talent pause, under-attack minimap alerts, unit stats tooltip, story widgets. Grep the source before building any of these.
 
 ## 4. Problems found after updates, and fixes
@@ -106,4 +120,4 @@ Older updates (before this skill existed) already brought: start loadout, diffic
 - The Discord notes are short and sometimes pasted twice or with stray lines. Audit the diff, not the post.
 - The user's editor is live: values can change between two reads (the user toggled `bResistPush` while we talked). Re-read right before advising, and say when a value differs from what was read earlier.
 - A parent Blueprint default doesn't reach children that store their own value. Set flags like `bResistPush` on the base and on each existing child, compile, save, check in PIE (see `allies-unreal`).
-- The wiki `.md` in the plugin repo can be replaced by a newer export (2026-12-12 16:33: rewritten, ~7000 → ~5000 lines, not by Claude). It shows as a modified file in the plugin repo; leave it out of our commits unless the user replaced it on purpose.
+- The wiki `.md` in the plugin repo is re-exported by the user from `https://wiki.teufel-engineering.com/en/rts-unit-template` (last: 2026-12-12, cleaner Markdown, ~3800 lines). **Checked that day: same content as the old export, and none of the features in §3 (or the Nov updates) are in it.** The online wiki lags behind the code, so §3 + the source headers are the reference for new features. On every update, grep the wiki for a few new property names (e.g. `Flamethrower`, `VertexTurret`, `IsPlacementAllowed`) to see whether Silvan has documented them yet.

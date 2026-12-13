@@ -9,7 +9,8 @@ description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and 
 - Blueprint-first: C++ classes are parents and the project subclasses them in Blueprint. **Change behavior in Blueprint first. Use C++ only when Blueprint can't do it** (then use the `plugin-cpp` skill).
 - **Before building a feature, check the `upstream-update` skill §3**: the template keeps gaining features (turrets in one mesh, flamethrower, placement grid, death VFX, select-army key, player colours, …).
 - Plugin `Content/` (assets) is the Fab copy from 2026-09-29 and is not in git; features added later that need upstream assets run without them.
-- Wiki (official docs, ~300 KB; a newer export landed 2026-12-12, ~5000 lines): `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md`. **Never read it whole.** Grep for the class name (e.g. `### **AWorkArea**`) and read that section with Read offset/limit. The source `.h` is often more precise than the wiki.
+- Wiki (official docs, ~300 KB, ~3800 lines): `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md`. **Never read it whole.** Headings look like `[¶](#aworkarea) AWorkArea` followed by a `----` / `====` line (re-exported 2026-12-12 from the online wiki). Grep `\) AWorkArea\s*$` and read that section with Read offset/limit. The source `.h` is often more precise than the wiki.
+- **The wiki lags behind the code.** As of 2026-12-12 it has nothing on any feature from the Nov/Dec updates (weather, logistics, start loadout, key layouts, auto abilities, turrets, flamethrower, placement grid, death VFX, …). For those, use the `upstream-update` skill §3 and the source headers.
 
 ## Project base classes (`/Game/Bases`, `/Game/Framework`)
 | Project Blueprint | C++ parent | Role |

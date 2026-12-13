@@ -9,7 +9,7 @@
 > **Overview of the steps**
 > | Step | Where | Who |
 > |---|---|---|
-> | 0 – Conventions | – | read once |
+> | 0 – Conventions + Tripo recipe and budget (§0.4) + damage-state rules (§0.5) | Tripo | **user generates**, AI checks |
 > | 1 – Segmentation (per the user's demands) | Blender | AI |
 > | 2 – Make it export-ready: pivots, scale, hierarchy | Blender | AI |
 > | 3 – Collision boxes & sockets | Blender | AI |
@@ -52,21 +52,54 @@
 - Rotations also flip handedness. Convert a Blender world matrix `R` to Unreal with `R_ue = S·R·S` where `S = diag(1,−1,1)`, then extract the rotator (Yaw = atan2(X.y, X.x), Pitch = atan2(X.z, |X.xy|), Roll per `FMatrix::Rotator`).
 - The RTS camera default is `SpringArmRotator = (-50, 0, 0)` → camera looks toward **+X**. To make the building's front face the camera, rotate the body **yaw +90°** in the Blueprint (front +Y → −X). Check `CameraBase.h` if this ever changes.
 
-## 0.4 Building budget (agreed 2026-12-05)
-Choose the Tripo generation **before** segmentation, so the work is never done twice. Design target: 8-army skirmish, 15–20 buildings per army.
+## 0.4 Building standard: Tripo recipe and budget (locked 2026-12-13, proven by tests)
+Design target: 8 armies, 5 factions, 15–17 unique buildings per faction (~85 in total), 20–25 active buildings per army. The standard below was proven on the US Command Center (2026-12-13). Use it unchanged for every building, so no segmentation or damage work is ever done twice.
 
-| | Target | Ceiling |
-|---|---|---|
-| Triangles (trg, counted in Blender) | **70–100K** | ~150K, hero buildings only |
-| Textures | **4K PBR**: BaseColor, Normal, Roughness/Metallic (pack into one ORM in Unreal when possible) | — |
-| Nanite | On for rigid parts | Off for flags/cloth (WPO) |
-| Collision | Simple UCX boxes (STEP 3) | — |
+### Tripo generation recipe (the same for every building)
+| Setting | Value |
+|---|---|
+| Mode | HD Model |
+| AI model | H3.1 "Refined & Reliable" |
+| Texture | **4K** (kept as the master; capped to 2K in Unreal, see below) |
+| PBR | **ON**: BaseColor, Normal, Roughness, Metallic |
+| Topology | **Triangle** |
+| Polycount | **200K** |
 
-- **Keep 4K, don't drop to 2K.** Unreal texture streaming loads lower mips for distant buildings automatically. If video memory ever runs short, lower Max Texture Size in Unreal; don't regenerate the model.
-- Check that the generation has **all PBR maps**. A Tripo export with only BaseColor + Normal looks flat and washed out.
-- Tripo's quoted trg count can differ from Blender's (a "73K" export measured 83.8K). Trust the Blender count.
-- **Damage states** (Light/Heavy/Wreck) may be lighter than the pristine mesh, and should reuse the pristine textures where possible.
-- **Exception: US Command Center** stays at 4K / ~182K trg (segmentation, flag and so on were already done on it). If it ever needs slimming, run Decimate per part in Blender; that keeps UVs, pivots and sockets, so nothing needs redoing.
+### Rules
+1. **Triangle count is decided once, in Tripo. Never decimate a Tripo model afterwards** (no Decimate, Remesh or Voxel on a Tripo mesh, its damage states, or the shell behind doors). A Tripo mesh and its texture are a baked pair: removing vertices stretches the texture ("stretched, pixelated, incomplete") and shifts colors. If a building ever needs fewer triangles, regenerate it in Tripo with a lower polycount. Tripo then bakes the texture onto the lighter mesh.
+2. **Cutting, separating, deleting and pushing geometry are fine.** These don't rebuild triangles, so the UVs stay valid. Segmentation (STEP 1) and damage states rely on them.
+3. **Unreal: Maximum Texture Size = 2048** on every building texture (§6.2). The 4K source stays inside the asset, so setting it back to 0 restores 4K at any time (e.g. a future "Ultra" texture option or close-up campaign cameras).
+4. **Nanite on** for all rigid parts, **off** for WPO cloth/flags (§6.5).
+5. Check that the generation has **all PBR maps**. A Tripo export with only BaseColor + Normal looks flat and washed out. PBR is what makes metal, glass and concrete react correctly to the game's sun, shadows and explosions.
+6. Tripo's quoted triangle count can differ from Blender's (a "73K" export measured 83.8K). Trust the Blender count.
+7. Collision: simple UCX boxes (STEP 3).
+
+### Why: test results on the US Command Center (2026-12-13)
+| Test | Result |
+|---|---|
+| **2K vs 4K** (Max Texture Size 2048 vs 0, PIE, closest and default zoom) | No visible difference, even at closest zoom. Math: at our camera (FOV 40, arm 4000–7500) a 1440p screen shows ~88 px/m at closest zoom; 2K gives ~88 texels/m on the CC, so 2K already matches the screen 1:1. |
+| **Decimation** (same file, copies side by side) | Planar / Limited Dissolve barely works on Tripo meshes (179K → 165K at 1°, 138K at 5°), because Tripo's walls are slightly noisy, not flat. Collapse to 100K / 70K kept the silhouette but stretched the texture, made the shading wavy and looked incomplete close up. Only the original looked right. |
+| **NaniteStats in PIE** (`NaniteStats` console command, Total row) | Whole frame, not just the CC: **~125K triangles at closest zoom, ~93K at max zoom-out.** Nanite draws by screen size, so the 200K in the file is never drawn in full, and the whole screen stays bounded by its pixels however many buildings exist. |
+| **Blender count of the CC** | 204.6K in total: body 179K, dish 10K, doors 10K, 4 wheels 4.6K, flag 1K. Unreal's `get_triangle_count` on a Nanite mesh returns only the **fallback** mesh (~39K for the CC), not the source. |
+
+### What each budget costs
+| Who pays | Triangles (with Nanite) | Texture size | Number of buildings on the map |
+|---|---|---|---|
+| GPU time | Bounded by screen pixels | Small | Some (shadows, lighting) |
+| VRAM | A fixed Nanite streaming pool | **Main consumer**, but streaming loads only the mips on screen | No: copies share textures |
+| CPU | None | None | **Yes**: actors, AI, GAS, replication |
+| Disk | ~14 bytes/triangle (~3 MB per 200K version) | ~11–13 MB per building at 2K (~43–53 MB at 4K) | — |
+
+## 0.5 Damage states (Light / Heavy / Wreck): fixed rules
+- **Never generated in Tripo.** Tripo makes only the Brand New building. A new Tripo generation means a new shape, new UVs and a new texture set, and all segmentation work would be lost.
+- Made in Blender as a chain: **Brand New → copy → Light → copy → Heavy → copy → Wreck**, so damage builds up. Each copy keeps every part name, pivot, socket and the **same UVs**.
+- Finish the Brand New version completely (segmentation, pivots, collision, sockets) before making any damage version, so every copy inherits it.
+- Geometry tools: cut holes, break edges, push dents, delete or drop parts (e.g. the dish falls). Keep the silhouette recognizable. **Never use Decimate, Remesh or Voxel.**
+- Surfaces: **no new textures per building.** Every damage state uses the Brand New texture set, plus:
+  - a **shared tileable damage material set** (soot, scorch, rubble, charred wood, rusty metal), made once for all buildings of all factions, blended on top by a mask (vertex colors or a small grayscale mask);
+  - new faces created by cuts (broken wall edges, insides of holes) get the shared rubble/concrete material through a **second material slot**;
+  - decals in Unreal (cracks, burns, bullet holes), and later Niagara smoke and fire on Heavy and Wreck.
+- Fallback only if the blend isn't good enough for a specific building: repaint BaseColor (and maybe Roughness) on the same UVs, stored at **2K**.
 
 ---
 
@@ -75,6 +108,7 @@ Choose the Tripo generation **before** segmentation, so the work is never done t
 Goal: cut each part the user wants to animate in Unreal into its own object, leaving the rest as the body.
 
 ## 1.1 Inspect & prepare the source
+0. **Gate check before any work:** the model was generated with the §0.4 Tripo recipe, has all four PBR maps at 4K, and Blender's triangle count is ~200K (and the model isn't decimated). If not, regenerate in Tripo now, not after segmentation.
 1. Open/import the original model into a new `.blend`. Keep a hidden, non-exported backup copy (e.g. `<Short>_Original_Backup`).
 2. Inspect: object count, face count, materials, texture paths, bounding box, rotation, and scale.
 3. **Straighten the building.** If the model is slightly rotated, measure the angle of the long front wall (fit a line to the front-wall vertices or raycast) and rotate around Z so the front faces exactly −Y. Apply the rotation.
@@ -104,7 +138,7 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 
 ## 1.5 Openings behind moving parts (doors/hatches)
 - If something black or a back layer sits behind a door, **don't just delete it**: in Unreal, backface culling would make the building see-through.
-- Instead, duplicate the visible interior geometry, **flip its normals** (inward-facing shell), decimate it if heavy, and keep it in the body so the interior is visible when the door opens.
+- Instead, duplicate the visible interior geometry, **flip its normals** (inward-facing shell), and keep it in the body so the interior is visible when the door opens. Don't decimate it: decimation stretches the Tripo texture (§0.4).
 
 ## 1.6 Interior / detail upgrades (optional, on request)
 - Poor interior surfaces (e.g. floor) can get a **procedural texture** baked to PNG (e.g. a garage concrete floor: base color + roughness), assigned as a **second material slot** on the body (`M_<Short>_<Name>`).
@@ -387,6 +421,11 @@ for n, mn, mx in boxes:
 - Normal map: `CompressionSettings = TC_Normalmap`, `SRGB = false` (usually automatic).
 - Roughness / Metallic / masks: `SRGB = false`.
 - Base color: `SRGB = true`.
+- **Every building texture: `MaxTextureSize = 2048`** (§0.4). Set it with `ObjectTools.set_properties` and check it with `get_properties`. The texture editor overlay then shows "Displayed: 2048x2048" while "Imported" stays 4096. The user saves the textures. Small textures (≤ 2K, e.g. the flag or a procedural floor) need nothing.
+  ```python
+  for t in TEXTURES:   # '/Game/.../Meshes/T_<Short>_Main_BaseColor.T_<Short>_Main_BaseColor', ...
+      execute_tool(OT+'set_properties', json.dumps({'instance':{'refPath':t},'values':json.dumps({'MaxTextureSize':2048})}))
+  ```
 
 ## 6.3 Materials
 Interchange creates **Material Instances of `FBXLegacyPhongSurfaceMaterial`**, which are wrong for PBR (roughness goes into "Shininess", metallic isn't connected).
@@ -482,6 +521,8 @@ def run():
 ## 6.5 Nanite
 - `StaticMeshTools.set_nanite_enabled(mesh, True)` for the body, doors, wheels, dish… (rigid meshes).
 - **Leave Nanite OFF** for WPO/deforming meshes (flag/cloth).
+- `get_triangle_count` on a Nanite mesh returns the **fallback** mesh only (CC body: 27K of 179K). For the real count use Blender. For what is actually drawn, use `NaniteStats` in PIE (Total row → Tris).
+- Leave the Nanite settings at default (`keepPercentTriangles` 1, fallback Auto).
 
 ## 6.6 Visual verification
 1. `SceneTools.add_to_scene_from_asset` with `BP_<BuildingName>`, a temp name (e.g. `TMP_<Short>_Preview`), and `snap_to_ground=True`.
@@ -512,6 +553,8 @@ def run():
 - The first circle-center estimate can be off → use a robust rim fit.
 - Boolean caps get material 0 + zero UVs → detect and re-texture from the nearest face.
 - Deleting the black layer behind a door makes the interior see-through → add an inward-facing interior copy.
+- Decimating a Tripo mesh stretches its baked texture (tested 2026-12-13, CC at 100K/70K) → never decimate; regenerate in Tripo instead (§0.4).
+- Judging sharpness in Tripo's or Blender's close-up viewport is misleading → judge textures and detail in PIE at the game camera.
 - A cleanup filter can delete newly added geometry (e.g. a flag pole) → re-check after each cleanup.
 - Leftover test rotations on parts → reset them to 0 before export.
 - Parts tiny in Unreal with Bake Meshes OFF → source was in meters. Fix per **§2.1** (cm units, scale mesh data + child locations, object scale 1, `FBX_SCALE_UNITS`). Proven.
