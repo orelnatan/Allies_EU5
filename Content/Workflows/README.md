@@ -22,3 +22,8 @@
 
  show Navigation
  nav.DrawDistance 100000
+
+# See play on slow motion
+
+ slomo 0.1 - (runs at 1/10 speed)
+ slomo 1 - (back to normal) 

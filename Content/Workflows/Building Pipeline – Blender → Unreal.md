@@ -36,13 +36,14 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 8. Import + fix-ups: names, missing Metallic map, socket roll, placeholder material (§5).
 9. Textures 2048 + sRGB off on Roughness/Metallic; MIs of the shared master; Two Sided if the shell is hollow behind a door; Nanite (§6.2, §6.3, §6.5).
 10. Building Blueprint in ISM mode (§6.4).
-11. Template assets + tags + dozer ability → full flow: ghost, placement with rotation, construction site with scenery (§6.7).
+11. Template assets + tags + dozer ability → full flow: ghost, placement with rotation, construction site with scenery (§6.7). Ghost = `(L.y, −L.x, 0)`, re-set whenever the body moves; hand-off test with `slomo 0.1` (no blink, no jump).
 12. Static extras such as a crane cable (§6.8).
 13. Preview capture (§6.6), user play-test, report (§6.9).
 14. Lessons into this doc / the skills, commit message for the user.
 
 **Habits that saved time**
 - **Re-read Blueprint values right before computing anything from them.** The user tweaks things by hand in the open editor (the SD body, door and boom were moved by (−68.9, +103.8) mid-session; positions computed from older values were wrong).
+- **Body ISM moved → move the work area ghost in the same step** (§6.7 step 4, formula `(L.y, −L.x, 0)`). The SD move above updated the parts but not `BP_WorkArea_USSupplyDepot.Mesh`; ghost and building then stood 1.25 m apart, and at 100 % the building visibly jumped (found 2026-12-16). Check it with the ghost-match test in §6.7 step 8.
 - **Placed copies keep old component values** after Blueprint edits (and a newly added component gets plain defaults on them). Always check on a freshly placed copy, and tell the user to replace older copies in the level.
 - Save each asset right after the MCP change, and confirm with the file time on disk.
 - Small, isolated steps; the user tests each before the next.
@@ -565,7 +566,7 @@ loc   = L + Rz(BodyYaw) · p
 rot   = (pitch_p, yaw_p + BodyYaw, roll_p)   // part rotation converted per §0.3; usually (0, BodyYaw, 0)
 scale = 1
 ```
-Compute these in the script, not by hand. If the user later moves the body ISM, move every part by the same offset, **and check the work area's placeholder mesh** (§6.7): the ghost must still land on the finished building.
+Compute these in the script, not by hand. If the user later moves the body ISM, move every part by the same offset, **and set the work area's placeholder mesh to `(L.y, −L.x, 0)` with the new `L` in the same step** (§6.7 step 4): the ghost must still land on the finished building. Forgetting this is invisible until 100 %, when the building jumps (SD, 2026-12-16).
 - **Re-read the current component locations right before computing anything** (parts, sockets, cable): the user may have moved things by hand in the editor since the last read.
 - A part's socket in actor space = part location + Rz(BodyYaw)·(socket location on the mesh).
 
@@ -638,7 +639,9 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 **4. Work area** `BP_WorkArea_<B>` (create with parent `BP_WorkAreaBase_C`):
 - `Type` BuildArea, `BuildingClass` = `BP_<B>_C`, `BuildTime` (SD: 15 s), **`BuildZOffset` 0**, `ConstructionUnitReachFactor` 0.5, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `bHideMeshOnBuildStart` true, `bSpawnConstructionUnitOnPlacement` true.
 - `Mesh` component: `SM_<B>_Placeholder`, **Object Type WorldDynamic**, collision QueryOnly / Custom, yaw 0.
-- Mesh location = **(L.y, −L.x, 0)**, where `L` is the body ISM location in `BP_<B>` (the work area has no BodyYaw, and the finished building is spawned with the actor turned by it). Same pattern as the CC. If the user moves the body ISM later, recompute this and have the user check that the building lands on the ghost.
+- Mesh location = **(L.y, −L.x, 0)**, where `L` is the body ISM location in `BP_<B>` (the work area has no BodyYaw, and the finished building is spawned with the actor turned by it). Same pattern as the CC (body (−167.76, −3.74) → ghost (−3.74, 167.76)). The placeholder must have the **same pivot as the body mesh** (§3.4; compare `StaticMeshTools.get_bounds {mesh}` of both: the `min` must match), otherwise the formula doesn't hold.
+- ⚠ **This value goes stale silently.** The ghost, the construction site's risen mesh and the scenery all come from this mesh; the finished building comes from the body ISM. If they differ, nothing looks wrong until 100 %, when the site vanishes and the building appears shifted ("location glitch"). Every time the body ISM moves, recompute and set it in the same step. Supply Depot 2026-12-16: the body was moved by (−68.9, +103.8) after the work area was made; ghost (2.01, −4.76) instead of (105.79, 64.15) → 1.25 m jump; fixed by setting the formula value.
+- Quick audit for any building (read-only): read `BP_<B>:ISMComponent.RelativeLocation` (= L) and `BP_WorkArea_<B>:Mesh.RelativeLocation`, check the second equals `(L.y, −L.x, 0)`.
 
 **5. Construction site** `BP_Construction_<B>`: the recipe in the `construction-site` skill (capsule, health bar, thumbnail, `Min/MaxConstructionScale` 1, `RiseFoundationFraction` 0.03, `SceneryClass`, `SceneryLayout` for this building type).
 
@@ -647,6 +650,7 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 **7. The dozer offers it:** add `GA_Build_<B>_C` to the D7's CDO `DefaultAbilities` (`BP_Caterpillar_D7_Dozer`; the array has fixed slots, so fill the first `None`). Compile and save the dozer.
 
 **8. User play-test:** select the D7 → the new button → drag the ghost, rotate, place → 0 % site with scenery → dozer builds → finished building sits exactly on the ghost's spot, door/parts in place, units path around it, the biggest unit fits through the door.
+- **Hand-off test (the swap at 100 %):** open the console (`~`) at ~90 % and type `slomo 0.1`, watch the swap, then `slomo 1`. It must be seamless: no blink (that was a template gap, fixed in the plugin 2026-12-16, see the `construction-site` skill) and no jump (= the ghost formula above is stale). Test once unrotated and once rotated.
 
 ## 6.8 Static crane cable (CableComponent) ⚠ added 2026-12-15
 For a building with a crane boom + hook (SD). The animated version comes later; this is the still cable.

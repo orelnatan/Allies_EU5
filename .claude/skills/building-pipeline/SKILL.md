@@ -33,6 +33,7 @@ description: Turning a building 3D model into a working RTS building — the loc
    - the construction scenery (fence, props, scaffolding, crane) comes automatically and sizes itself to the building's placeholder mesh, so a clean, correctly placed `SM_<B>_Placeholder` matters for it too.
    
    It needs the work area's merged placeholder mesh (`SM_<B>_Placeholder` in the building's `Meshes/` folder, never `_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** export the placeholder as one merged mesh whose pivot and placement match the finished building.
+   - ⚠ **Ghost position rule (doc §6.7 step 4):** `BP_WorkArea_<B>.Mesh` location = `(L.y, −L.x, 0)` with `L` = the body ISM location in `BP_<B>`. **Whenever the body ISM moves (by us or by the user in the editor), set this again in the same step.** A stale value shows nothing wrong until 100 %, when the building jumps away from the site (SD 2026-12-16: 1.25 m). Audit = read both locations and compare; test = `slomo 0.1` at ~90 % in PIE.
 
 ## Paths
 - Blender side (in the repo since 2026-12-16): `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\` with only the `.blend` and `Textures\` (doc §0.1). FBX exports are temporary: export, import, check, delete.
@@ -76,6 +77,11 @@ Still only here: Command Center doors (`SM_USCC_Door_L` / `_R`) are sliding pane
 
 
 ## Lessons log
+- **2026-12-16, flicker / jump at 100 % (both buildings):**
+  - Blink on both buildings = a template hand-off gap (site destroyed before the building draws), fixed in the plugin; details in the `construction-site` skill. The user first suspected the renames; they were innocent (runtime code, assets unchanged).
+  - Remaining jump on the SD only = stale ghost: the body was moved after the work area was made, the ghost wasn't. Fixed by `(L.y, −L.x, 0)`. Now a rule in doc §6.7 and step 8 above.
+  - `slomo 0.1` in the PIE console made both problems easy to tell apart by eye (A: disappears = gap; jumps = position mismatch). MCP has no console-command tool, so the user types it.
+  - To see when a value changed in a committed `.uasset` (LFS): `git show <rev>:<path> | git lfs smudge > file`, then search the bytes for the double (`BitConverter.ToDouble`).
 - **2026-12-15/16, US Supply Depot (first building through the whole pipeline in one session):**
   - Everything worked in one pass except the size: picked as a number, rejected by eye after the full Unreal setup → the size-approval step (§2.1a) now comes before pivots/collision/sockets.
   - The user worked in the open Blueprint at the same time (moved body/door/boom); values computed from earlier reads were wrong once. Re-read first.

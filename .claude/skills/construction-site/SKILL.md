@@ -12,7 +12,7 @@ Phase 1 built 2026-12-06, Phase 2 and Phase 3a (generic scenery) finished 2026-1
 2. The dozer drives over and builds → the building rises with progress.
 3. Dozer stops / leaves / dies → the site and its % stay, the ghost stays hidden. Any dozer sent to the site (select dozer, click the site) resumes from the same %.
 4. Site destroyed while a dozer is on its way → the dozer stops on the spot.
-5. 100 % → the template removes the site and spawns the real building in exactly the spot where the risen mesh stands (near-seamless swap).
+5. 100 % → the template removes the site and spawns the real building in exactly the spot where the risen mesh stands. Seamless since 2026-12-16 (plugin change 6 bridges the gap until the building draws), **provided the work area ghost sits at `(L.y, −L.x, 0)`** (see Pitfalls).
 6. Shift-chained placements each get their own 0 % site immediately.
 7. AI: a 0 % site nobody ever builds on is removed with its area and refunded by the AI orphan cleanup.
 8. Scenery (3a logic + 3b USA art kit): at placement a fence (wood + barbed wire, entrance gap on the +X side) and WW2 ground props (crates, sandbags, steel tubes, planks, bricks, barrels) pop out of the ground (0.6 s). At 5 % a low scaffold (half the building height) and a slim lattice crane (Zero Hour proportions) rise (1.5 s). The crane slews and its trolley runs only while progress increases (stops ~1 s after the dozer stops); the hook hangs on a wire rope and trails the trolley softly, settling within ~3 s. At completion or when the site is killed everything sinks (2 s). It hides with the site in fog of war. One generic scenery fits every building by measuring it; the faction look comes from a kit child (`BP_ConstructionScenery_<Faction>`); which parts appear and how many props comes from the building's own `SceneryLayout`. Every site looks a bit different (pile types, positions, turns, crane on the left or right of the back side), even two of the same building, and the same site looks the same on every machine.
@@ -51,6 +51,11 @@ Phase 1 built 2026-12-06, Phase 2 and Phase 3a (generic scenery) finished 2026-1
 3. **AI cleanup** (`WorkArea.cpp` `TickAiOrphanCheck` + `AbandonIfUnclaimed`): an untouched placement site (`bConstructionUnitSpawnedOnPlacement && !StartedBuilding && CurrentBuildTime == 0`) is no claim; the cleanup destroys that site with the area and refunds if `IsPaid`. Human areas are never touched.
 4. **Dozer stops when its site dies** (`GoToBaseStateProcessor.cpp`, no-base branch): `StopMovement` before switching to Idle.
 5. **Build speed counts only working dozers** (2026-12-11, `UnitStateProcessor.cpp` `HandleWorkerOrBuildingCastProgress`): each extra dozer adds +50 % (1 → 1×, 2 → 1.5×, 3 → 2×; `MaxWorkerCount` 3). The template counted `Workers.Num()`, but a dozer joins that list **when ordered** (reserve early, `SendWorkerToWorkArea` / `AWorkArea` auto-assign), so a dozer still driving sped the site up. Now only workers with `GetUnitState() == UnitData::Build` count; the reservation and the 3-dozer cap are unchanged.
+
+6. **Hand-off bridge at 100 %** (2026-12-16, `.cpp` only): the template destroys the site (and our `RiseMesh`) in the same frame it spawns the building, but the building only draws a few frames later (Mass init, fog). Upstream bridges that by leaving the work area's mesh up until `FinishedBuilding` is drawn (`AWorkArea::HideWhenFinishedBuildingVisible`, area lives `DestroyAfterBuildDelay` 3 s). With our `bHideMeshOnBuildStart` that mesh was already hidden → the building blinked away for a moment on every building.
+   - `WorkArea.cpp` `HideWhenFinishedBuildingVisible`: first, if `bMeshHiddenByBuildStart`, clear it, `Mesh->EmptyOverrideMaterials()` (asset materials, no ghost/MID look) and show the mesh again. The existing code below hides the whole area once the building is drawn. Runs on every machine (area `Tick` while `FinishedBuilding` is set).
+   - `UnitStateProcessor.cpp` (finish block, after `FinishedBuilding = NewUnit`): calls it at once, so not even one empty frame on the server.
+   - Multiplayer: a client gets `FinishedBuilding` by replication, possibly a little after the site's destruction → a short gap may remain there. Check in the multiplayer test.
 
 Header changes need the full closed-editor build; `.cpp`-only changes work with Live Coding (see `plugin-cpp`).
 
@@ -154,6 +159,9 @@ No scenery child per building: everything is in `BP_Construction_<B>` → Class 
 **Scenery for an unusual building** (very tall, very long, odd crane corner): use its `SceneryLayout` first. Only if a building needs settings that aren't in the struct (e.g. `ScaffoldModule`, hook speed), add the member to `S_SceneryLayout` (by hand in the editor) and one setter to `ApplyLayout` — not a scenery child.
 
 ## Pitfalls (each one cost a test round)
+- **Flicker or jump at 100 % — tell them apart with `slomo 0.1`** (user types it in the PIE console at ~90 %; MCP has no console tool):
+  - building **disappears** for a moment, then pops back → hand-off gap (plugin change 6; if it returns after an upstream update, check that block survived).
+  - building **jumps** sideways → the work area ghost doesn't match the body: `BP_WorkArea_<B>.Mesh` must be `(L.y, −L.x, 0)`, `L` = `BP_<B>` body ISM location (building doc §6.7 step 4). Goes stale whenever the body ISM is moved; the risen site, scenery and ghost follow the ghost mesh, the finished building follows the body. SD 2026-12-16: 1.25 m off.
 - Site class set only on the WorkArea → the ability's class wins.
 - No `SetupMassOnBuilding` → site invisible, no health bar.
 - `RiseMesh` given a mesh before `AlignConstructionToArea` (calling the update in BeginPlay, or a mesh on the component default) → the template centres on the **placeholder mesh's** visual centre → site actor ~1.4 m off toward the back → HUD health bar "behind the building". Keep `RiseMesh` empty until the first timer tick.
