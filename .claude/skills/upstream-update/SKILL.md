@@ -27,6 +27,7 @@ Rules from `plugin-cpp` apply: never commit, push, build or run Live Coding ours
 Our own plugin commits (`git log --first-parent --no-merges --author=Orel`), newest first:
 | Commit | What | Files |
 |---|---|---|
+| (2026-12-16) | Vision rule: the drop check reaches as far as the fog mask draws (pixel rounding + 10 % soft edge, `RevealReach`), so a clear ghost at the fog edge is no longer refused; the vision/placement refusal now logs a line (`plugin-cpp` lessons 2026-12-16) | `WorkArea.cpp` (`IsFootprintSeenByTeam`), `ExtendedControllerBase.cpp` (`DropWorkAreaForUnit`) |
 | (2026-12-16) | Hand-off bridge at 100 %: work area shows its placeholder (asset materials) until the finished building draws; called at once from the finish block (`construction-site` plugin change 6) | `WorkArea.cpp` (`HideWhenFinishedBuildingVisible`), `UnitStateProcessor.cpp` |
 | (2026-12-12) | Heavy standing unit holds vs another heavy (CVar `rts.Separation.HeavyStandingHolds`), §4 | `Mass/Avoidance/UnitSeparationProcessor.cpp` |
 | `b02e20ec` | `ACameraBase::MinZoomInArmLength` | `CameraBase.h/.cpp` |
