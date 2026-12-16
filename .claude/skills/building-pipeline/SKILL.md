@@ -15,14 +15,18 @@ description: Turning a building 3D model into a working RTS building — the loc
 - Don't argue for lower triangle counts or 4K-in-game again without new evidence. The user approved this standard after testing it.
 
 ## Routine
+**Start from the doc's "Fast path" checklist** (top of the doc): it is the whole building in order, with section pointers. The steps below are the session rules around it.
+
 0. **Gate check (doc §1.1 step 0)** before any Blender work: Tripo recipe used, 4 PBR maps at 4K, Blender count ~200K.
 1. **Ask the user first** (the doc requires it): which parts move and how, whether doors let units in/out, whether there is a flag/cloth.
 2. Present the roadmap using the doc's steps, with event-graph or animation logic as separate steps. **Wait for the OK.**
 3. Blender work goes through the `blender` MCP (`execute_blender_code`, `look`). Check `get_scene_info` first and the file path (`bpy.data.filepath`).
-4. **Step 5 (import) is done by the user.** Give exact import instructions and wait.
-5. Unreal work goes through the `unreal-engine` MCP (see the `allies-unreal` skill). Template rules (ISM mode, `AdditionalISMNames`, capsule) are in the doc §6.4 and the `rts-template` skill.
-6. Finish with the doc's §6.7 report and a screenshot.
-7. **Construction site (every building gets one):** once the building and its work area work, follow the recipe in the `construction-site` skill. In short:
+3a. **Size approval before pivots, collision and sockets (doc §2.1a, since 2026-12-15).** Export only the merged placeholder, import it into `/Game/_SizeTest/`, place it next to the CC and a D7, and let the user scale it by eye at the game camera. Apply that scale in Blender, delete the test assets, and only then measure pivots, hulls and sockets and export once. Never pick the size as a number alone: the Supply Depot at ≈ 8 m footprint, inside the standard's range, read far too small because it is low, and had to be rescaled ×1.4/×1.6 after the full Unreal setup.
+4. **Step 5 (import) is done by Claude via MCP** (since 2026-12-15, unless the user says otherwise). Recipe, fix-ups and mesh replacement: doc §5.
+5. Unreal work goes through the `unreal-engine` MCP (see the `allies-unreal` skill). Template rules (ISM mode, `AdditionalISMNames`, capsule) are in the doc §6.4 and the `rts-template` skill. **Re-read Blueprint values right before computing from them**, and verify on a freshly placed copy.
+6. **Full dozer flow (doc §6.7):** tag, GE copy, building CDO settings, work area, construction site, GA (parent `BP_BuildBuildingBase_C`), D7 `DefaultAbilities`. Static extras (crane cable) → doc §6.8.
+7. Finish with the doc's §6.9 report and a screenshot.
+8. **Construction site (every building gets one):** once the building and its work area work, follow the recipe in the `construction-site` skill. In short:
    - create `BP_Construction_<B>` as a child of `BP_ConstructionUnitBase` and set on it the building's capsule, health-bar height and thumbnail, plus `Min/MaxConstructionScale 1` and `RiseFoundationFraction 0.03`;
    - point both `GA_Build_<B>` and `BP_WorkArea_<B>` at it;
    - on `BP_WorkArea_<B>` set `bHideMeshOnBuildStart` and `bSpawnConstructionUnitOnPlacement` to true.
@@ -46,17 +50,33 @@ description: Turning a building 3D model into a working RTS building — the loc
   - **The US Command Center (≈ 7.8 × 7.4 × 7.5 m) is the approved reference building, as is.**
   - Main buildings: about 2–2.5 dozer lengths wide (≈ 7–8.5 m), up to about the Command Center's height.
   - Smaller buildings: scale down from it by eye, by their role.
+  - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, door ≈ 3.3 × 2.7 m (the D7 fits with a small gap). Low buildings need a bigger footprint than the range above to read right; the eye test (routine 3a) decides.
 - Doors fit the largest unit the building produces (Command Center: the D7 dozer only; War Factory: its biggest tank, ≈ 3–3.2 m door).
 - Details and the camera that goes with it: doc §2.1 "Scale standard".
 - If a building "looks too big", check the camera first: on 2026-12-11 the old FOV 90° camera was the cause, not the building.
 
-## Lessons not yet in the doc (fold them into the doc when the user agrees)
-- **Texture paths must be relative** (`//Textures/<file>`). Absolute paths broke when the folder was renamed, and everything rendered pink. Check at the start of every Blender session:
-  `[(i.name, i.filepath, os.path.exists(bpy.path.abspath(i.filepath))) for i in bpy.data.images]`
-- Command Center doors (`SM_CC_Door_L` / `_R`) are sliding panels parented to `SM_CC_Body`, with their pivot at the bottom edge. They meet at X = −36.4. Open = slide ±(their width) along Blender X, which is actor ±Y in Unreal after BodyYaw +90. The original closed positions are stored as the custom property `closed_loc`.
-- In Blender, move parented parts via `matrix_world` (world-space deltas), not `location`.
+## Folded into the doc (2026-12-16)
+The Supply Depot lessons now live in the doc, so read them there:
+- relative texture paths, straightening to the door wall, typical cleanup → §1.1
+- Two Sided instead of an inward shell, moving parented parts via `matrix_world` → §1.5
+- convex-hull collision for skewed footprints, door lane depth → §3.2 Case C
+- sockets for parts, the merged placeholder → §3.3–3.4
+- import via MCP and its fix-ups, mesh replacement without reimport → §5
+- the shared master `M_Building_Master_PBR`, sRGB off, Two Sided and the grey-while-compiling trap → §6.3
+- template assets, tags, work area ghost formula, GA parent, D7 `DefaultAbilities` → §6.7
+- static crane cable → §6.8
+- tween API for later part animation → §6.9
+
+Still only here: Command Center doors (`SM_CC_Door_L` / `_R`) are sliding panels parented to `SM_CC_Body`, pivot at the bottom edge, meeting at X = −36.4. Open = slide ±(their width) along Blender X (actor ±Y in Unreal after BodyYaw +90). Closed positions are stored as the custom property `closed_loc`.
+
 
 ## Lessons log
+- **2026-12-15/16, US Supply Depot (first building through the whole pipeline in one session):**
+  - Everything worked in one pass except the size: picked as a number, rejected by eye after the full Unreal setup → the size-approval step (§2.1a) now comes before pivots/collision/sockets.
+  - The user worked in the open Blueprint at the same time (moved body/door/boom); values computed from earlier reads were wrong once. Re-read first.
+  - The crane cable took four rounds (diagonal, invisible, gap); the recipe in §6.8 gets it right the first time.
+  - Older placed copies in the level kept old values and caused false "still broken" reports. Use a fresh copy, and tell the user to replace older ones.
+  - The user wants the pipeline to get faster from building to building: after each building, fold new lessons into the doc (not only here) and keep the Fast-path checklist current.
 - **2026-12-13, texture/triangle standard (US Command Center):**
   - 2K vs 4K: Max Texture Size 2048 ↔ 0 switched live via `ObjectTools.set_properties`; it applies at once (the texture editor shows "Displayed 2048"). The user saw no difference in PIE, even at closest zoom.
   - Decimate test in a copy `.blend`: Planar barely reduces Tripo meshes (noisy surfaces); Collapse to 100K/70K stretched the texture and made the shading wavy. Only the original looked right.

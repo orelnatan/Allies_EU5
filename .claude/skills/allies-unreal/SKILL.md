@@ -169,3 +169,7 @@ def run():
     - Edge scroll speed = `CamSpeed` × `EdgeScrollSpeedScale` (with `bEdgeScrollLikeWASD`).
     - A narrower FOV shows less ground at the same arm length: visible width ≈ 2·arm·tan(FOV/2).
   - `StopPIE` errors when no play session is running; check `IsPIERunning` first.
+- 2026-12-15, CableComponent on a Blueprint (Supply Depot crane, details in the building doc §6.8):
+  - With `AttachEndTo` empty, `EndLocation` is relative to the **actor root**, not to the cable component (the engine resolves an empty component reference to the owner's root).
+  - An exactly vertical cable isn't drawn; offset the end a few cm (5 cm was reliable, 2 cm not always).
+  - In the editor a freshly placed copy may show no cable (placed in the air, snapped down, cable not ticked). Changing any cable value refreshes it; PIE is fine. Don't debug it as a game bug.

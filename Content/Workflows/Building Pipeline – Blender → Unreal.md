@@ -11,13 +11,40 @@
 > |---|---|---|
 > | 0 – Conventions + Tripo recipe and budget (§0.4) + damage-state rules (§0.5) | Tripo | **user generates**, AI checks |
 > | 1 – Segmentation (per the user's demands) | Blender | AI |
-> | 2 – Make it export-ready: pivots, scale, hierarchy | Blender | AI |
+> | 2 – Make it export-ready: scale, **size approval by eye in Unreal (§2.1a)**, pivots, hierarchy | Blender + Unreal | AI, **user approves the size** |
 > | 3 – Collision boxes & sockets | Blender | AI |
 > | 4 – Export FBX + Textures folder | Blender | AI |
-> | 5 – Import instructions | Unreal | **user imports** |
-> | 6 – Wire it up: materials, Blueprint, Nanite, verification | Unreal | AI |
+> | 5 – Import via MCP (§5) | Unreal | AI |
+> | 6 – Wire it up: materials, Blueprint, Nanite, template assets + full dozer flow (§6.7), static extras such as a crane cable (§6.8), verification | Unreal | AI, **user play-tests** |
 >
-> **Ask the user before starting each building:** which parts move and how, whether the building has doors that let units in/out, and whether it has a flag/cloth.
+> **Ask the user before starting each building:** which parts move and how, whether the building has doors that let units in/out (and which unit is the biggest to pass), whether it has a flag/cloth, and which construction scenery suits it (crane or not, prop types).
+
+## Fast path: one building, start to finish (checklist)
+Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot (2026-12-15, one long session). Tick these in order; each line points to the details.
+
+**Blender**
+1. Gate check: Tripo recipe, 4 PBR maps at 4K, ~200K tris, texture paths relative (§1.1, §4.1).
+2. Cleanup + straighten to the front (door) wall + segmentation agreed with the user (§1.1–1.7).
+3. First scale to cm (§2.1) → **size approval by eye in Unreal (§2.1a)** → apply the approved scale. *Never skip: the SD had to be redone after the full Unreal setup.*
+4. Pivots, hierarchy, pivot table (§2.2–2.3).
+5. Collision: ground-level boxes, or convex hulls for skewed Tripo footprints (§3.2 Case C); door lane only as deep as the unit needs.
+6. Sockets (§3.3) — sockets for parts (e.g. `SOCKET_CableTop`) go on the part.
+7. Export `SM_<B>.fbx` + the merged `SM_<B>_Placeholder.fbx` (§4, §6.7), backups first.
+
+**Unreal (all via MCP)**
+8. Import + fix-ups: names, missing Metallic map, socket roll, placeholder material (§5).
+9. Textures 2048 + sRGB off on Roughness/Metallic; MIs of the shared master; Two Sided if the shell is hollow behind a door; Nanite (§6.2, §6.3, §6.5).
+10. Building Blueprint in ISM mode (§6.4).
+11. Template assets + tags + dozer ability → full flow: ghost, placement with rotation, construction site with scenery (§6.7).
+12. Static extras such as a crane cable (§6.8).
+13. Preview capture (§6.6), user play-test, report (§6.9).
+14. Lessons into this doc / the skills, commit message for the user.
+
+**Habits that saved time**
+- **Re-read Blueprint values right before computing anything from them.** The user tweaks things by hand in the open editor (the SD body, door and boom were moved by (−68.9, +103.8) mid-session; positions computed from older values were wrong).
+- **Placed copies keep old component values** after Blueprint edits (and a newly added component gets plain defaults on them). Always check on a freshly placed copy, and tell the user to replace older copies in the level.
+- Save each asset right after the MCP change, and confirm with the file time on disk.
+- Small, isolated steps; the user tests each before the next.
 
 ---
 
@@ -30,10 +57,15 @@
   - `Textures\` – **every** texture the FBX needs (original + newly generated)
   - `Origin\` (or similar) – the original downloaded model + its `.fbm` texture folder (never modified)
   - `SM_<BuildingName>_backup_<what>.fbx` – a copy of the previous export, made before every re-export
-- **Unreal side:** `/Game/Factions/<Faction>/Buildings/<BuildingName>/`
-  - `BP_<BuildingName>` – the building Blueprint (usually already exists, created from `BP_BuildingBase`)
-  - `BP_WorkArea_<BuildingName>`, `GA_Build_<BuildingName>`, `GE_<BuildingName>Defaults` – template assets (leave alone)
-  - `Meshes/` – imported static meshes, materials, textures
+- **Unreal side:** `/Game/Factions/<Faction>/Buildings/<B>/` (`<B>` = PascalCase name, e.g. `USSupplyDepot`, see §0.2). The full set, made by the AI via MCP (§6.4, §6.7):
+  - `BP_<B>` – the building Blueprint (child of `/Game/Bases/BP_BuildingBase`)
+  - `BP_WorkArea_<B>` (child of `BP_WorkAreaBase`) – placement ghost + build settings
+  - `BP_Construction_<B>` (child of `BP_ConstructionUnitBase`) – the construction site
+  - `GA_Build_<B>` (child of `BP_BuildBuildingBase`) – the dozer's build ability
+  - `GE_<B>_Defaults` – attribute defaults (copy of the Command Center's)
+  - `T_<B>_Thumbnail` – icon for the ability, the building and the site
+  - `Meshes/` – imported static meshes, `SM_<B>_Placeholder`, material instances, textures
+- Older buildings still use the old names (`US_Command_Center`, `GE_US_Command_CenterDefaults`); they get renamed later.
 
 ## 0.2 Naming
 | Thing | Pattern | Example |
@@ -45,6 +77,9 @@
 | Materials | `M_<Short>_<Name>` | `M_XX_Main` |
 | Textures | `T_<Short>_<Name>_<Map>` | `T_XX_Main_BaseColor` |
 | BP ISM components | `ISM_<Part>` | `ISM_Door_L` |
+| Asset base name (since 2026-12-15) | PascalCase, faction prefix, no underscores; `_` only separates parts | `USSupplyDepot` → `BP_USSupplyDepot`, `GA_Build_USSupplyDepot`, `GE_USSupplyDepot_Defaults`, `T_USSupplyDepot_Thumbnail` |
+| Short name (mesh/material/texture prefix) | 2–3 letters | `CC`, `SD` → `SM_SD_Body`, `M_SD_Main` |
+| Unit type tag | `Unit.Type.Building.<B>` (in `Config/Tags/Allies.ini`) | `Unit.Type.Building.USSupplyDepot` |
 
 ## 0.3 Axis facts (memorize)
 - Blender is Z-up, right-handed. **Front of the building faces Blender −Y.**
@@ -111,7 +146,10 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 0. **Gate check before any work:** the model was generated with the §0.4 Tripo recipe, has all four PBR maps at 4K, and Blender's triangle count is ~200K (and the model isn't decimated). If not, regenerate in Tripo now, not after segmentation.
 1. Open/import the original model into a new `.blend`. Keep a hidden, non-exported backup copy (e.g. `<Short>_Original_Backup`).
 2. Inspect: object count, face count, materials, texture paths, bounding box, rotation, and scale.
-3. **Straighten the building.** If the model is slightly rotated, measure the angle of the long front wall (fit a line to the front-wall vertices or raycast) and rotate around Z so the front faces exactly −Y. Apply the rotation.
+   - **Texture paths must be relative** (`//Textures/<file>`). Absolute paths broke when a folder was renamed and everything rendered pink. Check at the start of every Blender session:
+     `[(i.name, i.filepath, os.path.exists(bpy.path.abspath(i.filepath))) for i in bpy.data.images]`
+3. **Straighten the building.** If the model is slightly rotated, measure the angle of the **front (door) wall** (fit a line to the front-wall vertices or raycast) and rotate around Z so the front faces exactly −Y. Apply the rotation. Tripo buildings made from an angled image may not be rectangular at all (SD: front −11°, sides −7°, back +9°): straighten to the door wall and leave the others skewed; collision then uses hulls (§3.2 Case C).
+   - Typical cleanup the user asks for: remove the ground pad, ramps and loose props baked into the model, seal the walls, give a poor interior floor its own material (§1.6). Flags only on important buildings (the user's choice).
 4. Save.
 
 ## 1.2 Agree on the parts with the user
@@ -138,7 +176,10 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 
 ## 1.5 Openings behind moving parts (doors/hatches)
 - If something black or a back layer sits behind a door, **don't just delete it**: in Unreal, backface culling would make the building see-through.
-- Instead, duplicate the visible interior geometry, **flip its normals** (inward-facing shell), and keep it in the body so the interior is visible when the door opens. Don't decimate it: decimation stretches the Tripo texture (§0.4).
+- **Preferred (since 2026-12-15): no extra geometry.** Tripo makes only an outer shell; set **Two Sided** on the main material instance in Unreal (§6.3) and the inside shows like it does in Blender. Approved by the user on the Supply Depot.
+- Old way (doubles the triangles, only if Two Sided isn't enough): duplicate the visible interior geometry, **flip its normals** (inward-facing shell), and keep it in the body. Don't decimate it (§0.4).
+- **Moving parent parts in Blender:** move parented parts via `matrix_world` (world-space deltas), not `location`.
+- Store a door's closed position as a custom property (e.g. `closed_loc`) before testing open positions.
 
 ## 1.6 Interior / detail upgrades (optional, on request)
 - Poor interior surfaces (e.g. floor) can get a **procedural texture** baked to PNG (e.g. a garage concrete floor: base color + roughness), assigned as a **second material slot** on the body (`M_<Short>_<Name>`).
@@ -201,7 +242,8 @@ Our existing units are the references (1 Unreal unit = 1 cm):
 - Infantry may later get a small readability boost (×1.1–1.2); decide that with real infantry gameplay.
 - **Buildings are sized around the units, Zero Hour style.** **The US Command Center is the approved reference building:** ≈ 7.8 × 7.4 × 7.5 m, about 2.3 dozer lengths wide. The user approved it as is with the new camera, so it needs no rework.
   - Main buildings (Command Center, War Factory, Barracks…): footprint ≈ 2–2.5 dozer lengths (≈ 7–8.5 m). Height up to about the Command Center's.
-  - Smaller buildings (power plant, supply depot, defenses): scale down from the Command Center by eye, by their role.
+  - Smaller buildings (power plant, defenses): scale down from the Command Center by eye, by their role.
+  - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, with a 3.3 × 2.7 m garage door (the D7 fits through with a small gap, so a supply truck will too). Exported first at ≈ 8 × 7 × 3.2 m (inside the footprint range above), it looked far too small next to the CC, because it is low and flat. The user scaled it by eye to 1.4 (X/Y) × 1.6 (Z). **Footprint numbers alone don't predict how big a building reads from the RTS camera: low buildings need more footprint. Always do the size approval (§2.1a).**
   - If a building looks too big from the RTS camera, check the camera view first; that, not the building's size, was the cause on 2026-12-11.
 - **Doors fit the largest unit the building produces, and nothing more:**
   - Command Center: produces only the D7 dozer (≈ 2.1 m tall in game), so ≈ 3.1 m is enough.
@@ -221,6 +263,15 @@ Our existing units are the references (1 Unreal unit = 1 cm):
   3. Have the user confirm by eye in PIE.
 
   Ships and aircraft are compressed even more than in reality, to stay readable at a 55 m view.
+
+## 2.1a Size approval by eye in Unreal (before pivots, collision and sockets) ⚠ added 2026-12-15
+**Why:** a size picked as a number in Blender can't be judged; only the user's eye at the game camera next to the real units and the CC decides. Skipping this cost a full rescale, re-export and Blueprint rework on the Supply Depot.
+1. After cleanup and the first scale (§2.1 steps 1–5), export **only the merged placeholder** (one mesh, one material slot) as `SM_<B>_SizeTest.fbx`.
+2. Import it via MCP into a temporary folder `/Game/_SizeTest/` (no materials needed).
+3. Place it in the level with `SceneTools.add_to_scene_from_asset` (`snap_to_ground`) next to the Command Center and a D7 dozer, rotated like the real building (BodyYaw +90).
+4. The user scales the actor by eye in the viewport and in PIE at the game camera (X/Y and Z may differ). For a building with a door, check that the largest unit it produces fits.
+5. Read the actor's `RelativeScale3D`, apply it in Blender to the mesh data (as in §2.1 step 3; X/Y and Z separately if they differ), then delete the test actor, the `/Game/_SizeTest/` folder and the test FBX. Don't save the level.
+6. Only now do pivots (§2.2), collision (§3) and sockets (§3.3), all at the final size, and export once.
 
 **Resizing later in Unreal (if needed):** don't rely on the actor scale. Finished buildings are spawned with a fixed transform (`SpawnSingleUnit` in `UnitStateProcessor.cpp`), so scaling a placed actor doesn't carry over to newly built ones. Instead scale **inside the Blueprint**, all components together, by the same factor `K`:
 - every ISM component (`ISMComponent` + all `AdditionalISMNames` parts): `RelativeLocation × K` and `RelativeScale3D × K` (the parts shrink toward the actor center and stay assembled)
@@ -315,6 +366,16 @@ UCX_..._03  back  : (JL, Ybk, 0) → (JR, Y1, H)
 - The doors themselves get **no UCX in Blender**. Unreal auto-generates one convex collision per door mesh on import, and in the Blueprint the door ISMs are set to **BlockAll** (§6.4). Closed doors block, and the collision moves with each door instance when it opens.
 - Keep the vehicle spawn socket inside the open interior and the exit socket in front of the corridor, outside every box.
 
+- **Door lane depth:** only as deep as the produced unit needs (SD: 4.2 m for one truck), not all the way to the back wall, so units can't wander into the hollow shell.
+
+### Case C – skewed / non-rectangular footprint (Tripo from an angled image) ⚠ added 2026-12-15
+Axis-aligned boxes leave 2–3 m of empty padding at the corners of a skewed building. Use **convex hulls** instead (still `UCX_SM_<Short>_Body_NN`, still ground-level only, 50 cm padding, open door lane):
+1. Take the body's ground-band vertices (Z 2–180 cm).
+2. Split them per region: left of the door lane, right of it, behind the lane.
+3. 2D convex hull per region; grow it by 50 cm (offset each hull point in 16 directions, hull again); clamp to the lane edges.
+4. Extrude 0 → H (top ≈ 180 cm was enough on the SD) and build each as one convex mesh.
+5. When the building is rescaled later, pull the outer outline back to 50 cm padding (scaling scales the padding too) and leave the lane lines alone.
+
 ### Case B – building with no doors / units don't enter (by user demand)
 Wrap the whole footprint in **one box**:
 ```
@@ -352,6 +413,10 @@ for n, mn, mx in boxes:
   - `SOCKET_VehicleSpawn` – inside, where produced units appear
   - `SOCKET_VehicleExit` – outside the door, where units drive to (rotate so +X points out of the door, e.g. Z −90°)
 - Sockets must sit outside the collision boxes.
+- **Sockets for a part go on the part** (parent the empty to it), e.g. `SOCKET_CableTop` on the crane boom tip, where a cable starts (§6.8). Note: Unreal's import also copies such a socket onto the body, at the wrong place (§5).
+
+## 3.4 The merged placeholder (needed by every building)
+Export a second FBX, `SM_<B>_Placeholder.fbx`: the body + all parts joined into **one mesh with one material slot**, no UCX, no sockets, same pivot and orientation as the body. It is the placement ghost, the rising construction-site mesh, and the size reference for the construction scenery, all at once (construction-site skill). It must line up exactly with the finished building (§6.7).
 
 ---
 
@@ -387,26 +452,33 @@ for n, mn, mx in boxes:
 
 ---
 
-# STEP 5 – Import into Unreal (tell the user; the user does it)
+# STEP 5 – Import into Unreal (the AI does it via MCP, since 2026-12-15)
 
-## 5.1 First import
-1. In the Content Browser, go to `/Game/Factions/<Faction>/Buildings/<BuildingName>/` and create a `Meshes` folder.
-2. Drag in `SM_<BuildingName>.fbx` (or use Import).
-3. Import options (Interchange):
-   - Static Mesh, **Combine Meshes: OFF** (each part becomes its own asset)
-   - **Bake Meshes: OFF** (each mesh keeps its own pivot; sizes are correct because of Step 2.1)
-   - Import Collision: ON (picks up the `UCX_` boxes); Import Sockets: ON
-   - Import Materials + Textures: ON
-   - Vertex Color: **Replace** (needed for the flag mask)
-   - Uniform scale 1.0, Convert Scene ON, Force Front X Axis OFF
-4. Import. Expect one static mesh per part plus materials and textures. Unreal may add `_001`/`_002` suffixes; tell the AI the folder so it can read the exact asset names.
+## 5.1 First import (MCP)
+1. `StaticMeshTools.import_file {folder_path: '/Game/Factions/<F>/Buildings/<B>/Meshes', asset_name, source_file, import_materials: true, import_textures: true, combine_meshes: false}` for `SM_<B>.fbx`.
+   There is no Bake Meshes / collision / socket option, but the defaults work: **pivots are kept**, the UCX shapes become the body's convex collision, sockets are imported.
+2. The placeholder: the same tool with `combine_meshes: true`, `import_materials: false` → asset `SM_<B>_Placeholder`.
+3. **Check after every import:**
+   - `get_bounds` per part: each part sits around its own pivot (door: Z from its bottom; the body from Z = 0).
+   - Body `bodySetup` → `aggGeom` → number of `convexElems` = number of UCX shapes.
+   - Sockets are subobjects `<Mesh>:StaticMeshSocket_N` (read `SocketName`, `RelativeLocation`, `RelativeRotation`; the `Sockets` array itself can't be read). Read only indices that exist: one failing read hides the whole script result.
+4. **Fix-ups needed every time:**
+   - Meshes come in as `<asset_name>_<ObjectName>` → rename with `AssetTools.move` to `SM_<Short>_<Part>`.
+   - **The Metallic texture is skipped** → import it with `TextureTools.import_file`.
+   - **Sockets get roll −90°** (axis conversion) → set `RelativeRotation` roll 0, keep the yaw.
+   - A socket parented to a part in Blender is **also copied onto the body**, at the wrong place. No tool deletes sockets: the user deletes it in the body's Socket Manager (harmless if left).
+   - The placeholder comes in without a material → `StaticMeshTools.set_material` on its slot (a ghost MI from `/Game/Assets/GhostDragMaterails`, or the main MI).
+5. Then §6.2–6.5 (textures, MIs, Nanite), `save_assets`, and confirm the file times on disk.
 
-## 5.2 Re-import after a Blender fix (e.g. collision changes)
-1. Only reimport the mesh(es) that changed. Collision/sockets live on the body, so usually that's just the body.
-2. Right-click the mesh (e.g. `SM_<Short>_Body_001`) → **Reimport**. If asked for the source, pick the same `SM_<BuildingName>.fbx`; keep the same options as 5.1.
-3. Don't delete the old asset or re-import everything: an in-place reimport keeps the Blueprint, materials, Nanite and per-component settings.
-4. Open the mesh → **Show → Simple Collision** to confirm the boxes.
-5. If the navmesh hole doesn't update in the editor: **Build → Build Paths**. **Save All**.
+## 5.2 Replacing a mesh after a Blender fix (no reimport tool in MCP)
+MCP has no reimport. Replace the meshes like this, checking `AssetTools.get_referencers` after each step:
+1. Import the new FBX into a temporary folder `Meshes/_New/`.
+2. Do the §5.1 fix-ups there (names, socket roll, materials → point the slots at the **existing** MIs, Nanite on).
+3. Point every user (BP ISM components, the work area's mesh, the construction site if set) at the new meshes; compile and save.
+4. Delete the old meshes (they now have no referencers).
+5. `AssetTools.move` the new meshes to the canonical names in `Meshes/`, then delete `_New`.
+
+If the user prefers, they can still do an in-place **Reimport** by hand (right-click → Reimport, same FBX); that keeps every setting. After collision changes: open the mesh → **Show → Simple Collision**; if the navmesh hole doesn't update in the editor: **Build → Build Paths**.
 
 ---
 
@@ -427,13 +499,14 @@ for n, mn, mx in boxes:
       execute_tool(OT+'set_properties', json.dumps({'instance':{'refPath':t},'values':json.dumps({'MaxTextureSize':2048})}))
   ```
 
-## 6.3 Materials
-Interchange creates **Material Instances of `FBXLegacyPhongSurfaceMaterial`**, which are wrong for PBR (roughness goes into "Shininess", metallic isn't connected).
-1. Create one master material per building (or reuse a shared one): `M_<Short>_Master_PBR`
-   - Texture parameters: `BaseColor` (Color sampler) → Base Color, `Normal` (Normal sampler) → Normal, `Roughness` (Linear Color, R) → Roughness, `Metallic` (Linear Color, R) × scalar `MetallicScale` (default 1) → Metallic.
-2. For each imported MI: `MaterialInstanceTools.clear_parameters` → `set_parent` to the master → `set_texture_parameter` for its textures. Mesh slot assignments stay unchanged.
-3. For slots without a normal/metallic map: Normal = `/Engine/EngineMaterials/FlatNormal`, `MetallicScale = 0`.
-4. Mind sampler types: a texture's sRGB/compression must match the sampler, or the material fails to compile.
+## 6.3 Materials (one shared master for every building, since 2026-12-15)
+- Every building material is a **Material Instance** of `/Game/Assets/BuildingsMaterails/M_Building_Master_PBR` (tracked in git). Parameters: textures `BaseColor`, `Normal`, `Roughness`, `Metallic`, scalar `MetallicScale`.
+  - Main slot `M_<Short>_Main`: all 4 maps, `MetallicScale` 1.
+  - Interior floor / extra slot (e.g. `M_<Short>_GarageFloor`): BaseColor + Roughness, `Normal` = `/Engine/EngineMaterials/FlatNormal`, `MetallicScale` 0.
+1. Never keep what the import creates (plain `Material` assets, or Interchange's `FBXLegacyPhongSurfaceMaterial` MIs, which are wrong for PBR). Rename the imported ones `_Imported` first so the MI can take the clean name, `MaterialInstanceTools.create` the MIs, `set_texture_parameter` each map, `StaticMeshTools.set_material` on every slot, then delete the imported ones.
+2. **Roughness and Metallic textures must be `SRGB = false`.** The import marks them sRGB; the master samples them as Linear Color, so an sRGB map makes the material fail to compile and the default grey material shows.
+3. **Hollow Tripo shell behind a door → Two Sided on the main MI** (`BasePropertyOverrides`: read the whole struct, set `bOverride_TwoSided` + `twoSided` true, write it back). See §1.5.
+4. **After Two Sided (or any base-property override) the MI compiles its own shader.** Until that finishes, every mesh using it renders the **default grey material**, and thumbnails saved in that window stay grey. Wait for the shaders, then check with `CaptureAssetImage` on the MI and on a small part. Tell the user before they look.
 
 ### Flag material (if any)
 Create `M_<Short>_Flag_Wind`:
@@ -462,7 +535,8 @@ Create `M_<Short>_Flag_Wind`:
 - Runtime math: `FinalTransform = Instance.CurrentRelativeTransform * BaseTransform` (`MassUnitPlacementProcessor.cpp`).
 - `YawChaseISMName` + `MulticastRotateISMYawToChase` rotate exactly **one** ISM around its own pivot (useful for a dish/turret).
 
-### Inspect first
+### Create / inspect first
+- New building: `BlueprintTools.create {folder_path: '/Game/Factions/<F>/Buildings/<B>', asset_name: 'BP_<B>', asset_type: '/Game/Bases/BP_BuildingBase.BP_BuildingBase_C'}`.
 - CDO path: `/Game/.../BP_<BuildingName>.Default__BP_<BuildingName>_C`
 - Read: the component list (`ActorTools.get_components`), the `ISMComponent` mesh/transform, the `CollisionCylinder` `CapsuleHalfHeight`/`CapsuleRadius`, `AdditionalISMNames`, `bUseSkeletalMovement`.
 - Read properties **one class at a time**. An unreadable property raises an error that hides the script's return value. `run()` must return a **dict**.
@@ -483,7 +557,9 @@ loc   = L + Rz(BodyYaw) · p
 rot   = (pitch_p, yaw_p + BodyYaw, roll_p)   // part rotation converted per §0.3; usually (0, BodyYaw, 0)
 scale = 1
 ```
-Compute these in the script, not by hand. If the user later moves the body ISM, move every part by the same offset.
+Compute these in the script, not by hand. If the user later moves the body ISM, move every part by the same offset, **and check the work area's placeholder mesh** (§6.7): the ghost must still land on the finished building.
+- **Re-read the current component locations right before computing anything** (parts, sockets, cable): the user may have moved things by hand in the editor since the last read.
+- A part's socket in actor space = part location + Rz(BodyYaw)·(socket location on the mesh).
 
 ### Part collision
 - **Doors:** Collision Presets = **BlockAll** (they use Unreal's auto-generated convex collision; closed doors block units, the collision moves with the door).
@@ -532,7 +608,50 @@ def run():
 5. `SceneTools.remove_from_scene` on the temp actor. Don't save the level.
 6. The user then play-tests: units path around the building with ~50 cm clearance, closed doors block, open doors let units through, clicks hit only near the building.
 
-## 6.7 Final report to the user
+## 6.7 Template assets and the full dozer flow ⚠ added 2026-12-15
+Goal: the dozer offers the building, the ghost can be dragged and rotated, the construction site appears with suitable scenery, and the finished building swaps in. All via MCP, compile with `warnings_as_errors`, save each asset right away. Proven on the Supply Depot in one pass.
+
+**1. Gameplay tag** (`GameplayTagsToolset`): `AddTag {tagName: 'Unit.Type.Building.<B>', comment: '', tagSource: 'Allies.ini'}`. To rename an old tag use `RenameTag` (it writes a `GameplayTagRedirects` line), then set the new tag on that building's `UnitTags`.
+
+**2. Attribute effect:** `AssetTools.duplicate` the Command Center's `GE_US_Command_CenterDefaults` → `GE_<B>_Defaults`. Tune health etc. later with the user.
+
+**3. Building Blueprint CDO** (`BP_<B>`, on top of §6.4):
+| Property | Value |
+|---|---|
+| `UnitTags` | `Unit.Type.Building.<B>` |
+| `DefaultAttributeEffect` | `GE_<B>_Defaults_C` |
+| `UnitIcon` | `T_<B>_Thumbnail` |
+| `BaseType` | None (only the Command Center is a base) |
+| `DefaultAbilities` | empty until the building produces something |
+| `NavObstaclePadding`, `VisibilityOffset` | copy from the Command Center (300, 2500) |
+| `Healthbar` / `Timer` relative Z | just above the roof (SD: 182.4 / 126.4 with half-height 257) |
+| BoxCollision `Box` | the user tunes it by hand for each building (see the open issue in the building-pipeline skill) |
+
+**4. Work area** `BP_WorkArea_<B>` (create with parent `BP_WorkAreaBase_C`):
+- `Type` BuildArea, `BuildingClass` = `BP_<B>_C`, `BuildTime` (SD: 15 s), **`BuildZOffset` 0**, `ConstructionUnitReachFactor` 0.5, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `bHideMeshOnBuildStart` true, `bSpawnConstructionUnitOnPlacement` true.
+- `Mesh` component: `SM_<B>_Placeholder`, **Object Type WorldDynamic**, collision QueryOnly / Custom, yaw 0.
+- Mesh location = **(L.y, −L.x, 0)**, where `L` is the body ISM location in `BP_<B>` (the work area has no BodyYaw, and the finished building is spawned with the actor turned by it). Same pattern as the CC. If the user moves the body ISM later, recompute this and have the user check that the building lands on the ghost.
+
+**5. Construction site** `BP_Construction_<B>`: the recipe in the `construction-site` skill (capsule, health bar, thumbnail, `Min/MaxConstructionScale` 1, `RiseFoundationFraction` 0.03, `SceneryClass`, `SceneryLayout` for this building type).
+
+**6. Build ability** `GA_Build_<B>`: parent **`/Game/Bases/BP_BuildBuildingBase_C`** (if it was made with another parent, `BlueprintTools.set_parent` fixes it). Set `WorkAreaClass` = `BP_WorkArea_<B>_C`, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `AbilityIcon` = `T_<B>_Thumbnail`.
+
+**7. The dozer offers it:** add `GA_Build_<B>_C` to the D7's CDO `DefaultAbilities` (`BP_Caterpillar_D7_Dozer`; the array has fixed slots, so fill the first `None`). Compile and save the dozer.
+
+**8. User play-test:** select the D7 → the new button → drag the ghost, rotate, place → 0 % site with scenery → dozer builds → finished building sits exactly on the ghost's spot, door/parts in place, units path around it, the biggest unit fits through the door.
+
+## 6.8 Static crane cable (CableComponent) ⚠ added 2026-12-15
+For a building with a crane boom + hook (SD). The animated version comes later; this is the still cable.
+- Add a `CableComponent` (e.g. `Cable_Crane`) under `CollisionCylinder`. Settings that worked: `CableWidth` 6, `NumSegments` 2, `NumSides` 4, `TileMaterial` 1.35, `bAttachStart` / `bAttachEnd` true, `bEnableCollision` false, `bSkipCableUpdateWhenNotVisible` true, collision NoCollision, material `/Game/Factions/USA/ConstructionScenery/Materials/MI_SceneryUSA_WireRope` (the faction's wire-rope MI).
+- **Start** (`RelativeLocation`): the boom's `SOCKET_CableTop` in actor space (§6.4 formula), then **pushed ~25 cm up into the boom**, and moved onto any rope piece that is part of the boom model (measure that piece's vertices in Blender). Otherwise a visible gap shows between the model's rope and the cable.
+- **End** (`EndLocation`): with `AttachEndTo` empty it is **relative to the actor root, not to the cable**. Set it to the hook's top, ~2 cm into the hook, in actor space.
+- **Never exactly vertical:** a perfectly vertical cable is not drawn. Offset the end **5 cm** sideways (2 cm was not always enough on a 162 cm cable). Invisible at game zoom.
+- `CableLength` = the start–end distance (SD: 162).
+- Place the hook ISM straight under the cable end (its top center, measured in Blender, at the end's XY).
+- Make the hook hang low enough for a readable cable (SD: lowered 90 cm, ~1.6 m of cable).
+- **Editor-only quirk:** a freshly placed copy may show no cable in the editor (it's placed in the air and snapped down, and the editor doesn't tick the cable). Changing any cable value refreshes it; in PIE/game it always updates. Don't chase this as a bug.
+
+## 6.9 Final report to the user
 - the mesh list with sizes, plus any import suffixes
 - texture/material fixes (master material, reparented MIs, sRGB changes)
 - the capsule values, body ISM transform, and part list with transforms and collision settings
@@ -542,7 +661,15 @@ def run():
   - sliding doors slide along actor ±Y (mesh X)
   - wheels spin around actor X (mesh Y)
   - a dish/turret yaws around its own Z → candidate for `YawChaseISMName`
-- follow-ups: the healthbar/Niagara heights for a tall building, the capsule radius vs footprint, and checking the sockets in the Static Mesh editor
+  - a roll-up door: scale its ISM in Z toward ~0.03 (pivot at the top of the door)
+  - a crane: boom yaw + hook move, with the cable end updated alongside (§6.8)
+- **Template tween API for part animation** (`MassUnitBase.h`), for when the animation step comes:
+  - `MulticastScaleISMLinear(NewScale, Duration, Ease, ISM)`, `MulticastRotateISMLinear`, `MulticastMoveISMLinear`.
+  - Each building has **one** slot per kind (location, rotation, scale), so two moves at once on different parts collide; plan the timing.
+  - Avoid `MulticastISMTransformSync`: it overwrites all three slots.
+  - `GetMassVisualInstance` returns the pooled ISM + instance index.
+  - Event-graph work is its own roadmap step, in small functions (allies-unreal skill).
+- follow-ups: the healthbar/Niagara heights for a tall building, the capsule radius vs footprint, checking the sockets in the Static Mesh editor (delete a stray copied socket), the BoxCollision box (user), and that the building lands on the ghost
 
 ---
 
@@ -552,7 +679,7 @@ def run():
 - Vertex-only scans miss large flat faces → use BVH raycasts.
 - The first circle-center estimate can be off → use a robust rim fit.
 - Boolean caps get material 0 + zero UVs → detect and re-texture from the nearest face.
-- Deleting the black layer behind a door makes the interior see-through → add an inward-facing interior copy.
+- Deleting the black layer behind a door makes the interior see-through → Two Sided on the main MI (§1.5, §6.3); an inward-facing copy only if that isn't enough.
 - Decimating a Tripo mesh stretches its baked texture (tested 2026-12-13, CC at 100K/70K) → never decimate; regenerate in Tripo instead (§0.4).
 - Judging sharpness in Tripo's or Blender's close-up viewport is misleading → judge textures and detail in PIE at the game camera.
 - A cleanup filter can delete newly added geometry (e.g. a flag pole) → re-check after each cleanup.
@@ -560,15 +687,27 @@ def run():
 - Parts tiny in Unreal with Bake Meshes OFF → source was in meters. Fix per **§2.1** (cm units, scale mesh data + child locations, object scale 1, `FBX_SCALE_UNITS`). Proven.
 - The first building was exported at ~11 m and scaled to 0.7 in Unreal. On 2026-12-11 that 0.7 result (≈ 7.8 m) was approved as the reference size. → Export at the **scale standard** (§2.1), so Unreal scale 1.0 is already correct. When a building "looks too big", check the camera (FOV/distance) before rescaling anything.
 - Resizing by the actor scale doesn't carry over to newly built buildings → scale all Blueprint components + capsule together (§2.1).
+- A size picked as a number (SD ≈ 8 m footprint, inside the standard's range) looked far too small next to the CC, because the building is low → **size approval by eye in Unreal before pivots/collision/sockets (§2.1a)**. Cost: a full rescale, re-export and mesh replacement.
+- Absolute texture paths broke after a folder rename (everything pink) → relative paths (§1.1).
+- Object `dimensions` can be stale inside a script → measure real vertex bounds. A check that assumes rotation 0 trips on sockets (yaw −90) → limit such checks to meshes.
 
 **Collision**
 - Boxes placed from rough estimates ended up **inside** the walls → units scraped and clipped. Always measure the ground-band wall line and pad outward (§3.2).
 - Padding of 200 cm and 100 cm made the hole around the building too big → **50 cm** is the approved value (70 cm on the original oversized model × 0.7).
 - Upper/roof/tower boxes made clicks hit the building far from the mesh → **ground boxes only**.
 - Forgetting the door corridor blocks the doorway; forgetting door collision lets units drive through closed doors → corridor in the UCX layout + door ISMs on **BlockAll**.
+- Axis-aligned boxes on a skewed Tripo footprint left 2–3 m of padding at the corners → convex hulls (§3.2 Case C).
 
 **Unreal / MCP**
-- Interchange Phong MIs → reparent to a PBR master.
+- Imported materials / Interchange Phong MIs → MIs of the shared `M_Building_Master_PBR` (§6.3).
+- Roughness/Metallic imported as sRGB → material fails to compile, grey mesh → sRGB off.
+- Grey meshes right after setting Two Sided → the MI is still compiling its shader; wait, don't "fix" it.
 - MCP scripts: an unreadable property error swallows the output; `run()` must return a dict.
 - The capsule radius is clamped to the half-height.
 - After reimporting collision, the editor navmesh may need **Build Paths**.
+- No reimport tool → replace meshes via `Meshes/_New` + move (§5.2).
+- Positions computed from old values after the user moved components by hand → re-read right before computing (§6.4).
+- Testing on an older placed copy showed old, wrong values (e.g. a diagonal cable) → always check on a freshly placed copy.
+- `GA_Build_<B>` created with the wrong parent (`GameplayAbilityBase`) → `BlueprintTools.set_parent` to `BP_BuildBuildingBase_C` (§6.7).
+- Crane cable: diagonal (end treated as cable-relative; it is root-relative), invisible (exactly vertical, or only 2 cm off), gap at the top (start beside the model's rope piece) → §6.8.
+- MCP argument names that tripped: `BlueprintTools.create` takes `folder_path` / `asset_name`; `remove_from_scene` takes `actor` (one); `StartPIE` playMode is `PlayMode_InViewPort`; `CaptureViewport` is in `EditorToolset.EditorAppToolset`.

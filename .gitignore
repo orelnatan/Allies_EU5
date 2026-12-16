@@ -33,6 +33,7 @@ Content/Assets/*
 !Content/Assets/FOWMaterails/
 !Content/Assets/OcheanMaterails/
 !Content/Assets/ConstructionScenery/
+!Content/Assets/BuildingsMaterails/
 
 # Python bytecode from editor tool scripts (Content/Python)
 __pycache__/
