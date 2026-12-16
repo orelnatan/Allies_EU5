@@ -35,8 +35,10 @@ description: Turning a building 3D model into a working RTS building — the loc
    It needs the work area's merged placeholder mesh (`SM_<B>_Placeholder` in the building's `Meshes/` folder, never `_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** export the placeholder as one merged mesh whose pivot and placement match the finished building.
 
 ## Paths
-- Blender side: `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<BuildingName>\` (the `.blend`, the `SM_<Building>.fbx`, `Textures\`, `Origin\`).
-  The Command Center's working folder is `US_Command_Center\` (`US_Command_Center.blend`; `US_Command_Center_DecimateTest.blend` is a throwaway test copy from 2026-12-13).
+- Blender side (in the repo since 2026-12-16): `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\` with only the `.blend` and `Textures\` (doc §0.1). FBX exports are temporary: export, import, check, delete.
+  Today: `US_Command_Center\US_Command_Center.blend` and `US_Supply Depot\US_SupplyDepot.blend`.
+  In the CC `.blend` the merged ghost is still named `SM_US_CommandCenter_Ghost` (+ 3 `UCX_SM_US_CommandCenter_Ghost_*`): rename it to `SM_US_CommandCenter_Placeholder` at the next CC re-export.
+- Blender can be scripted **without an open window** for checks and path fixes: `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <file.blend> --python <script.py>` (`bpy.ops.wm.save_mainfile()` to save; delete the `.blend1` it leaves).
 - Unreal side: `/Game/Factions/<Faction>/Buildings/<BuildingName>/`.
 
 ## Scale standard (2026-12-11)

@@ -26,7 +26,7 @@ Read the matching doc before doing that kind of task:
 ## Tools: MCP (configured in `.mcp.json`)
 - **unreal-engine**: Epic's native UE 5.8 MCP server at `http://127.0.0.1:8000/mcp`. The editor must be open with the server running.
 - **blender**: `uvx mcp-for-blender`. Blender (5.2) must be open with the MCP add-on server running.
-- Blender working files live in `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<Building>\` (construction-scenery kits: `...\Factions\<Faction>\ConstructionScenery\`, shared textures in `...\RTS_Project\Shared\`). Texture paths in `.blend` files must be **relative** (`//Textures/...`) so they survive folder renames.
+- Blender source files live **in this repo** under `SourceArt\` (since 2026-12-16; outside `Content`, so Unreal ignores them; `.blend` goes through Git LFS): `SourceArt\Factions\<Faction>\Buildings\<Building>\` (`.blend` + `Textures\`), construction-scenery kits in `SourceArt\Factions\<Faction>\ConstructionScenery\`, shared scenery textures in `SourceArt\Shared\ConstructionScenery\`. FBX exports are temporary and never committed. Commit a `.blend` at milestones, not after every save (LFS keeps every pushed version). Texture paths in `.blend` files must be **relative** (`//Textures/...`) so they survive folder renames.
 
 ## Project skills (`.claude/skills/`)
 `allies-unreal`, `rts-template`, `plugin-cpp`, `upstream-update`, `building-pipeline`, `construction-site`, `scenery-kit`, `vehicle-pipeline`. They load automatically when a task matches. After every template update (fork merge of Silvan's upstream), run the audit in `upstream-update` and log what changed there.

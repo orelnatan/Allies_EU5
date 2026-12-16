@@ -65,5 +65,5 @@ Export **one FBX per state**, same pivots, and texture paths relative (`//Textur
 - The camera the sizes were judged with: FOV 40°, tilt −55°, arm 7500 start/max, 4000 min (building doc §2.1).
 
 ## Open questions (resolve with the user, then record here)
-- Blender folder convention for units (likely `...\RTS_Project\Factions\<Faction>\Units\Vehicles\<Name>\`).
+- Blender folder convention for units (likely `<Repo>\SourceArt\Factions\<Faction>\Units\Vehicles\<Name>\`, `.blend` + `Textures\` only, like buildings). Note: the D7's old segmented `.blend` was in a Desktop `Draft` folder that the user dropped on 2026-12-16, so D7 Blender work would start again from Tripo.
 - Mesh/Blueprint naming for the states (e.g. `SM_<Name>_New/_Light/_Heavy/_Wreck`).

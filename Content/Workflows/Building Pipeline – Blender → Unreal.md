@@ -51,12 +51,13 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 # STEP 0 – Conventions
 
 ## 0.1 Folder layout
-- **Blender / source side:** `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\Buildings\<BuildingName>\`
-  - `<BuildingName>.blend` – the working file
-  - `SM_<BuildingName>.fbx` – the final export (one file)
-  - `Textures\` – **every** texture the FBX needs (original + newly generated)
-  - `Origin\` (or similar) – the original downloaded model + its `.fbm` texture folder (never modified)
-  - `SM_<BuildingName>_backup_<what>.fbx` – a copy of the previous export, made before every re-export
+- **Blender / source side (in the repo since 2026-12-16):** `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\`
+  - `<BuildingName>.blend` – the working file, **the master copy of the building** (damage versions and every later fix start here). It also holds a hidden copy of the original Tripo model and the merged placeholder.
+  - `Textures\` – **every** texture the `.blend` uses (original + newly generated), linked with relative paths.
+  - Only these two are kept and committed. `.blend` goes through Git LFS; commit it at milestones (building done, damage version done), not after every save, because LFS keeps every pushed version.
+  - **Temporary, deleted after the Unreal check** (git ignores them): `SM_<BuildingName>.fbx`, `SM_<B>_Placeholder.fbx`, `SM_<BuildingName>_backup_<what>.fbx` (a copy of the previous export, made before every re-export), `.blend1`.
+  - The original Tripo download (`Origin\`) isn't kept: Tripo can give it again, and the `.blend` has a copy.
+  - `SourceArt` is outside `Content`, so Unreal never sees it.
 - **Unreal side:** `/Game/Factions/<Faction>/Buildings/<B>/` (`<B>` = PascalCase name, e.g. `USSupplyDepot`, see §0.2). The full set, made by the AI via MCP (§6.4, §6.7):
   - `BP_<B>` – the building Blueprint (child of `/Game/Bases/BP_BuildingBase`)
   - `BP_WorkArea_<B>` (child of `BP_WorkAreaBase`) – placement ghost + build settings

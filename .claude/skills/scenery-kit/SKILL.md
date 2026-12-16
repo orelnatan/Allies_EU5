@@ -24,8 +24,9 @@ BP_ConstructionSceneryBase.BuildLayoutFromSize ─► ApplyKit (first call)
 ## Folders and names
 | What | Where |
 |---|---|
-| Blender working file | `C:\Users\Orel Natan\Desktop\RTS_Project\Factions\<Faction>\ConstructionScenery\ConstructionKit_<Faction>.blend` (+ `Textures\`, `Textures\Sources\`, `Export\`) |
-| Shared (all factions) Blender textures | `...\RTS_Project\Shared\ConstructionScenery\Common\Textures\` (`T_SceneryCommon_*`, sources) |
+| Blender working file (in the repo since 2026-12-16) | `<Repo>\SourceArt\Factions\<Faction>\ConstructionScenery\ConstructionKit_<Faction>.blend` + `Textures\T_Scenery<Faction>_{BC,N,ORM}.png`. `Export\` is temporary (git ignores it). |
+| Shared (all factions) Blender textures | `<Repo>\SourceArt\Shared\ConstructionScenery\T_SceneryCommon_{BC,N,ORM}.png` (flat, no `Common\Textures` level since 2026-12-16) |
+| Source photos the sheets were made from | **Not kept** (deleted 2026-12-16; no kit piece uses them). Free Poly Haven 4K downloads, `polyhaven.com/a/<name>`. Common sheet: `hessian_230`, `plank_flooring_03`, `raw_plank_wall`, `red_brick`, `rough_concrete`. USA sheet: `metal_plate_02`, `rusty_metal_02`. Put them back in a `Sources\` folder next to the sheet only when remaking a sheet. The 7 leftover source materials in the kit `.blend` show missing textures until then; harmless. |
 | Faction meshes | `/Game/Factions/<Faction>/ConstructionScenery/Meshes/SM_Scenery_<Piece>` |
 | Faction textures | `/Game/Factions/<Faction>/ConstructionScenery/Textures/T_Scenery<Faction>_{BC,N,ORM}` |
 | Faction material instances | `/Game/Factions/<Faction>/ConstructionScenery/Materials/MI_Scenery<Faction>*` |
@@ -34,7 +35,7 @@ BP_ConstructionSceneryBase.BuildLayoutFromSize ─► ApplyKit (first call)
 | Shared textures (wood, brick, sandbag, concrete) | `/Game/Assets/ConstructionScenery/Textures/T_SceneryCommon_{BC,N,ORM}` |
 | Shared-texture MIs (used by every kit) | `MI_SceneryCommon`, `MI_SceneryCommon_ScaffoldPlank` (today in the USA Materials folder; a second faction may reuse them or move them to `/Game/Assets/ConstructionScenery/Materials`, using the editor's Move so references are fixed) |
 
-Texture paths inside the `.blend` must be **relative** (`//Textures/...`, `//..\..\..\Shared\...`).
+Texture paths inside the `.blend` must be **relative** (`//Textures/...`, `//..\..\..\Shared\ConstructionScenery\...`). Re-importing exported FBX files into the kit `.blend` for a check creates duplicate image entries (`T_SceneryUSA_BC.001`…) with absolute paths: delete those imports afterwards (fixed once on 2026-12-16).
 
 ## The 16 pieces (design size in cm, how the layout uses them)
 Model each piece at its **real design size**; the export normalises it. Budget is low-poly (USA kit: 8–240 trg per piece). Mould = the box in `REF_Moulds` and the object's custom property `mould_cm`.
