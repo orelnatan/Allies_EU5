@@ -29,6 +29,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 4. Pivots, hierarchy, pivot table (§2.2–2.3).
 5. Collision: ground-level boxes, or convex hulls for skewed Tripo footprints (§3.2 Case C); door lane only as deep as the unit needs.
 6. Sockets (§3.3) — sockets for parts (e.g. `SOCKET_CableTop`) go on the part.
+6a. **Names check** (§0.2, "one name everywhere"): run `.claude\skills\building-pipeline\check_names.py -- <Short>` headless on the `.blend`. It must print `NAMES OK` before any export.
 7. Export `SM_<B>.fbx` + the merged `SM_<B>_Placeholder.fbx` (§4, §6.7), backups first.
 
 **Unreal (all via MCP)**
@@ -66,20 +67,26 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
   - `GE_<B>_Defaults` – attribute defaults (copy of the Command Center's)
   - `T_<B>_Thumbnail` – icon for the ability, the building and the site
   - `Meshes/` – imported static meshes, `SM_<B>_Placeholder`, material instances, textures
-- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USWarFactory`). The Command Center's meshes lost their import numbers (`SM_CC_Body`, not `SM_CC_Body_001`).
+- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USWarFactory`). The Command Center's meshes lost their import numbers (`SM_USCC_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USCC`, `USSD`), so a Russian Command Center (`RUCC`) never clashes with ours.
 
 ## 0.2 Naming
+**One name everywhere (rule since 2026-12-16).** A thing has the same name in every place it exists: the Blender object, its mesh data, its material, its image, the texture file on disk, the FBX and the Unreal asset. The faction is always part of it (`<Short>` = `USSD`, never `SD`), so no two factions can ever clash. This applies to every `.blend` from the start, not as a clean-up at the end. The project goal is one unique pattern for every asset type (buildings, infantry, tanks, air units, ships, subs); today it is written down for buildings and scenery kits only.
+
 | Thing | Pattern | Example |
 |---|---|---|
+| `.blend` file + folder | `SourceArt\Factions\<Faction>\Buildings\<B>\<B>.blend` | `...\USSupplyDepot\USSupplyDepot.blend` |
 | Main body mesh | `SM_<Short>_Body` | `SM_XX_Body` |
 | Moving parts | `SM_<Short>_<Part>[_N]` | `SM_XX_Door_L`, `SM_XX_Wheel_1`, `SM_XX_Dish` |
-| Collision | `UCX_SM_<Short>_Body_NN` | `UCX_SM_XX_Body_01` |
+| Collision | `UCX_SM_<Short>_Body_NN` (a part's own: `UCX_SM_<Short>_<Part>_NN`) | `UCX_SM_XX_Body_01` |
+| Merged placeholder (work area) | `SM_<B>_Placeholder` + `UCX_SM_<B>_Placeholder_NN` | `SM_USSupplyDepot_Placeholder` |
+| Hidden source backup (never exported) | `<Short>_Original_Backup` | `USSD_Original_Backup` |
 | Sockets | `SOCKET_<Name>` (empty) | `SOCKET_VehicleSpawn`, `SOCKET_VehicleExit` |
+| Mesh data (inside each object) | same as its object, no `.001` | object `SM_XX_Door_L` → mesh `SM_XX_Door_L` |
 | Materials | `M_<Short>_<Name>` | `M_XX_Main` |
-| Textures | `T_<Short>_<Name>_<Map>` | `T_XX_Main_BaseColor` |
+| Textures (Blender image **and** file on disk) | `T_<Short>_<Name>_<Map>`; file `//Textures/T_<Short>_<Name>_<Map>.<ext>` (relative path) | `T_XX_Main_BaseColor` / `Textures\T_XX_Main_BaseColor.jpg` |
 | BP ISM components | `ISM_<Part>` | `ISM_Door_L` |
 | Asset base name (since 2026-12-15) | PascalCase, faction prefix, no underscores; `_` only separates parts | `USSupplyDepot` → `BP_USSupplyDepot`, `GA_Build_USSupplyDepot`, `GE_USSupplyDepot_Defaults`, `T_USSupplyDepot_Thumbnail` |
-| Short name (mesh/material/texture prefix) | 2–3 letters | `CC`, `SD` → `SM_SD_Body`, `M_SD_Main` |
+| Short name (mesh/material/texture prefix, since 2026-12-16) | faction code + 2–3 letters of the building, **always with the faction** so names never clash between factions | `USCC`, `USSD` → `SM_USSD_Body`, `M_USSD_Main`, `T_USCC_Main_BaseColor`; later `RUCC`, `GECC`, `JPCC`, `GBCC` |
 | Unit type tag | `Unit.Type.Building.<B>` (in `Config/Tags/Allies.ini`) | `Unit.Type.Building.USSupplyDepot` |
 
 ## 0.3 Axis facts (memorize)

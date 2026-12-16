@@ -1,0 +1,50 @@
+# Allies – building .blend name check (read-only; changes nothing).
+# Rule (doc §0.2): one name everywhere. Every object, mesh, material, image and texture
+# file carries the building's faction short code (USCC, USSD, later RUCC, GECC ...).
+#
+# Run headless, Blender closed or the file not open:
+#   "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <B>.blend --python check_names.py -- <Short>
+#   e.g.  ... -b USSupplyDepot.blend --python check_names.py -- USSD
+# <B> (PascalCase base name) is taken from the file name. Prints "NAMES OK" or one "NAMES BAD" line per problem.
+import bpy, os, re, sys
+
+short = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else None
+B = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+if not short:
+    print('NAMES BAD pass the short code after --, e.g. -- USSD'); raise SystemExit
+
+ok_obj = [
+    rf'^SM_{short}_[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$',            # body + parts: SM_USSD_Body, SM_USCC_Door_L
+    rf'^UCX_SM_{short}_[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*_\d\d$',   # collision of a part
+    rf'^SM_{B}_Placeholder$',                                     # merged work-area mesh
+    rf'^UCX_SM_{B}_Placeholder_\d\d$',
+    r'^SOCKET_[A-Z][A-Za-z0-9]*$',                                # sockets (empties)
+    rf'^{short}_Original_Backup$',                                # hidden, never exported
+]
+bad = []
+dup = re.compile(r'\.\d{3}$')
+for o in bpy.data.objects:
+    if o.type in ('LIGHT', 'CAMERA'):
+        continue
+    if dup.search(o.name) or not any(re.match(p, o.name) for p in ok_obj):
+        bad.append(f'object {o.name}')
+    if o.type == 'MESH' and o.data.users == 1 and o.data.name != o.name:
+        bad.append(f'mesh data {o.data.name} (object {o.name}; should match)')
+for m in bpy.data.materials:
+    if m.users and (dup.search(m.name) or not re.match(rf'^M_{short}_[A-Z][A-Za-z0-9]*$', m.name)):
+        bad.append(f'material {m.name}')
+for i in bpy.data.images:
+    if i.source != 'FILE' or not i.users:
+        continue
+    f = bpy.path.basename(i.filepath)   # not os.path: ntpath reads //Textures/x as a UNC share and returns ''
+    if dup.search(i.name) or not re.match(rf'^T_{short}_[A-Za-z0-9]+_[A-Za-z]+$', i.name):
+        bad.append(f'image {i.name}')
+    if os.path.splitext(f)[0] != i.name:
+        bad.append(f'texture file {f} (image {i.name}; should match)')
+    if not i.filepath.replace('\\', '/').startswith('//Textures/'):
+        bad.append(f'texture path {i.filepath} (must be //Textures/...)')
+    elif not os.path.isfile(bpy.path.abspath(i.filepath)):
+        bad.append(f'texture missing {i.filepath}')
+for b in bad:
+    print('NAMES BAD', b)
+print('NAMES OK' if not bad else f'NAMES {len(bad)} problem(s) in {B}.blend')

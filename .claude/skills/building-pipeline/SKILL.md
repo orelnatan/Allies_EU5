@@ -37,7 +37,10 @@ description: Turning a building 3D model into a working RTS building — the loc
 ## Paths
 - Blender side (in the repo since 2026-12-16): `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\` with only the `.blend` and `Textures\` (doc §0.1). FBX exports are temporary: export, import, check, delete.
   Today: `USCommandCenter\USCommandCenter.blend` and `USSupplyDepot\USSupplyDepot.blend` (folders and files renamed 2026-12-16 to match the Unreal names).
-  In the CC `.blend` the merged ghost is still named `SM_US_CommandCenter_Ghost` (+ 3 `UCX_SM_US_CommandCenter_Ghost_*`): rename it to `SM_USCommandCenter_Placeholder` (the Unreal asset's name since 2026-12-16) at the next CC re-export.
+  Since 2026-12-16 every name inside both `.blend` files (objects, mesh data, UCX boxes, materials, images, texture files) uses the faction short name `USCC` / `USSD` (doc §0.2); the CC ghost object is `SM_USCommandCenter_Placeholder` (+ `UCX_SM_USCommandCenter_Placeholder_01..03`). Both pass `check_names.py`.
+- **One name everywhere (doc §0.2).** Name things correctly in Blender from the first cut. Never plan to "fix names in Unreal after import": the `.blend`, the texture files and Unreal must use identical names, always with the faction short code (`USSD`, never `SD`). Before every export run the checker that lives next to this skill:
+  `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <B>.blend --python .claude\skills\building-pipeline\check_names.py -- <Short>` → must print `NAMES OK`. It is read-only and lists every object, mesh data, material, image, texture file or path that breaks the rule. Mesh data that doesn't match its object is fixed with one rename per mesh (`o.data.name = o.name`, via a temporary name first when names collide).
+- **Python path pitfall:** in Blender on Windows, `os.path.basename('//Textures/x.png')` returns `''`, because `ntpath` reads the `//` as a network share. Use `bpy.path.basename` / `bpy.path.abspath` for `.blend`-relative paths. This cost one broken re-point on 2026-12-16.
 - Blender can be scripted **without an open window** for checks and path fixes: `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <file.blend> --python <script.py>` (`bpy.ops.wm.save_mainfile()` to save; delete the `.blend1` it leaves).
 - Unreal side: `/Game/Factions/<Faction>/Buildings/<BuildingName>/`.
 
@@ -69,7 +72,7 @@ The Supply Depot lessons now live in the doc, so read them there:
 - static crane cable → §6.8
 - tween API for later part animation → §6.9
 
-Still only here: Command Center doors (`SM_CC_Door_L` / `_R`) are sliding panels parented to `SM_CC_Body`, pivot at the bottom edge, meeting at X = −36.4. Open = slide ±(their width) along Blender X (actor ±Y in Unreal after BodyYaw +90). Closed positions are stored as the custom property `closed_loc`.
+Still only here: Command Center doors (`SM_USCC_Door_L` / `_R`) are sliding panels parented to `SM_USCC_Body`, pivot at the bottom edge, meeting at X = −36.4. Open = slide ±(their width) along Blender X (actor ±Y in Unreal after BodyYaw +90). Closed positions are stored as the custom property `closed_loc`.
 
 
 ## Lessons log

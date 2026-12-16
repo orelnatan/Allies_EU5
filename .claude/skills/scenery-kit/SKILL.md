@@ -22,25 +22,33 @@ BP_ConstructionSceneryBase.BuildLayoutFromSize ─► ApplyKit (first call)
 - **Kit = look, site = layout (since 2026-12-11):** which parts show, which pile types, how many props, the sizes and the variety come from each site's `SceneryLayout` (`S_SceneryLayout`, applied by `ApplyLayout` at spawn; see `construction-site`). So a kit never needs a per-building child (`BP_ConstructionScenery_<Faction>_<Building>` is not used), and its own "Scenery" size values only matter for the editor preview. A new kit must still have meshes for all 6 pile types, because any site may allow any type.
 
 ## Folders and names
+**One name everywhere (since 2026-12-16, same rule as the building doc §0.2):** a kit piece has the same name in the `.blend` (object and mesh data), the FBX and Unreal, and the faction is always in it:
+- kit pieces: `SM_Scenery<Faction>_<Piece>`
+- faction materials: `M_Scenery<Faction>[_<Variant>]` in Blender, `MI_Scenery<Faction>[_<Variant>]` in Unreal
+- faction textures (image and file): `T_Scenery<Faction>_{BC,N,ORM}`
+- only faction-free shared things use `Common` instead of the faction (`T_SceneryCommon_*`, `M_SceneryCommon`, `MI_SceneryCommon*`).
+
+Name a new faction's kit like this from the first copy; never rename in Unreal only. Helper objects that are never exported (`REF_*`, `LBL_*`) are exempt.
+
 | What | Where |
 |---|---|
 | Blender working file (in the repo since 2026-12-16) | `<Repo>\SourceArt\Factions\<Faction>\ConstructionScenery\ConstructionKit_<Faction>.blend` + `Textures\T_Scenery<Faction>_{BC,N,ORM}.png`. `Export\` is temporary (git ignores it). |
 | Shared (all factions) Blender textures | `<Repo>\SourceArt\Shared\ConstructionScenery\T_SceneryCommon_{BC,N,ORM}.png` (flat, no `Common\Textures` level since 2026-12-16) |
 | Source photos the sheets were made from | **Not kept** (deleted 2026-12-16; no kit piece uses them). Free Poly Haven 4K downloads, `polyhaven.com/a/<name>`. Common sheet: `hessian_230`, `plank_flooring_03`, `raw_plank_wall`, `red_brick`, `rough_concrete`. USA sheet: `metal_plate_02`, `rusty_metal_02`. Put them back in a `Sources\` folder next to the sheet only when remaking a sheet. The 7 leftover source materials in the kit `.blend` show missing textures until then; harmless. |
-| Faction meshes | `/Game/Factions/<Faction>/ConstructionScenery/Meshes/SM_Scenery_<Piece>` |
+| Faction meshes | `/Game/Factions/<Faction>/ConstructionScenery/Meshes/SM_Scenery<Faction>_<Piece>` (e.g. `SM_SceneryUSA_Barrel`; faction in the name since 2026-12-16 so kits never clash) |
 | Faction textures | `/Game/Factions/<Faction>/ConstructionScenery/Textures/T_Scenery<Faction>_{BC,N,ORM}` |
 | Faction material instances | `/Game/Factions/<Faction>/ConstructionScenery/Materials/MI_Scenery<Faction>*` |
 | Faction scenery Blueprint | `/Game/Factions/<Faction>/ConstructionScenery/BP_ConstructionScenery_<Faction>` |
 | Shared masters (generic, no faction textures) | `/Game/Assets/ConstructionScenery/Materials/M_Scenery_{Opaque,Masked,Cable}` |
 | Shared textures (wood, brick, sandbag, concrete) | `/Game/Assets/ConstructionScenery/Textures/T_SceneryCommon_{BC,N,ORM}` |
-| Shared-texture MIs (used by every kit) | `MI_SceneryCommon`, `MI_SceneryCommon_ScaffoldPlank` (today in the USA Materials folder; a second faction may reuse them or move them to `/Game/Assets/ConstructionScenery/Materials`, using the editor's Move so references are fixed) |
+| Shared-texture MIs (used by every kit) | `MI_SceneryCommon`, `MI_SceneryCommon_ScaffoldPlank` in `/Game/Assets/ConstructionScenery/Materials/` (moved there 2026-12-16; no faction in the name, every kit reuses them) |
 
 Texture paths inside the `.blend` must be **relative** (`//Textures/...`, `//..\..\..\Shared\ConstructionScenery\...`). Re-importing exported FBX files into the kit `.blend` for a check creates duplicate image entries (`T_SceneryUSA_BC.001`…) with absolute paths: delete those imports afterwards (fixed once on 2026-12-16).
 
 ## The 16 pieces (design size in cm, how the layout uses them)
 Model each piece at its **real design size**; the export normalises it. Budget is low-poly (USA kit: 8–240 trg per piece). Mould = the box in `REF_Moulds` and the object's custom property `mould_cm`.
 
-| Piece (`SM_Scenery_…`) | Mould cm (X,Y,Z) | Layout | Material slots (USA) |
+| Piece (`SM_Scenery<Faction>_…`) | Mould cm (X,Y,Z) | Layout | Material slots (USA) |
 |---|---|---|---|
 | FencePanel | 148 × 10 × 140 | stretched along X to each fence segment | 0 wood (Common), 1 barbed wire (faction, **masked**) |
 | FencePost | 14 × 14 × 154 | fixed | Common |
@@ -74,7 +82,7 @@ If a faction's crane has other proportions, change the positions in `SOCKETS` be
 1. **Blender file:** copy `ConstructionKit_USA.blend` to `...\Factions\<Faction>\ConstructionScenery\ConstructionKit_<Faction>.blend`, rename the collection `KIT_USA` → `KIT_<Faction>`. `REF_Moulds` (design boxes + a 180 cm human) and `REF_Labels` stay as size references. Check that all image paths are still relative and resolve (`bpy.data.images`, `filepath`).
 2. **Re-style the faction pieces** (keep each piece inside its mould, keep the UV layout so the atlas regions still fit): crate and barrel stencils, cab, trolley, hook, counterweight, steel tube, scaffold pole, lattice tower/arm, barbed wire. Common pieces (planks, posts, sandbags, bricks, scaffold planks, fence-panel wood) normally stay as they are — they use the shared Common textures.
 3. **Faction atlas:** the Text block `build_usa_atlas` in the `.blend` generates `T_SceneryUSA_{BC,N,ORM}` (4096², PNG, BC sRGB with alpha, N/ORM Non-Color). Duplicate it as `build_<faction>_atlas`, change the colours (`OD` = olive-drab paint), the stencil texts (`U.S.`, `ENGR CORPS`, `No. 7`), the file prefix, the scene key `atlas_<faction>`. Atlas rows (top → bottom, V in `scene['atlas_usa']`): painted metal (400 cm per U), lattice (8 bays per U, alpha = mask), barbed wire (alpha mask), steel tube with clamp bands, **wire rope strip**, then a 1024-high row with crate side, cab panel (window + glass), barrel wrap, barrel top. Keep the row order and sizes and the existing UVs stay valid. Normal maps are **OpenGL** (green up; Poly Haven `nor_gl` sources are flipped once in the script).
-4. **Export:** run the Text block / file `export_scenery_kit.py` (a copy lives next to this skill). It exports `Export\SM_Scenery_<Piece>.fbx` for every `KIT_<Faction>` mesh except `export = False`, normalised into a 100 cm box with a centre pivot (hook: pivot at the eye), with sockets, FBX settings of the building pipeline (Unit Scale 1.0, −Z forward, Y up, triangulated, tangents). It never changes the working models. Delete `*_backup_prev.fbx` after the Unreal check.
+4. **Export:** run the Text block / file `export_scenery_kit.py` (a copy lives next to this skill). It exports `Export\SM_Scenery<Faction>_<Piece>.fbx` (the Blender objects carry the same names) for every `KIT_<Faction>` mesh except `export = False`, normalised into a 100 cm box with a centre pivot (hook: pivot at the eye), with sockets, FBX settings of the building pipeline (Unit Scale 1.0, −Z forward, Y up, triangulated, tangents). It never changes the working models. Delete `*_backup_prev.fbx` after the Unreal check.
 5. **Import into Unreal (user or MCP):** meshes → `/Game/Factions/<Faction>/ConstructionScenery/Meshes` (Combine Meshes **off**, Auto Generate Collision **off**, Materials: **Do Not Create Material**, Import Textures **off**, scale 1 / Convert Scene on / Force Front X off; then Nanite **off** on each small mesh); textures → `.../Textures`: BC sRGB on (alpha used by the masked master), N `TC_Normalmap` + sRGB off + **no** green flip, ORM `TC_Masks` + sRGB off. Then check per mesh: bounds ≈ 100 cm box (hook: Z 0..−100), the material slot count matches the table, socket names exact (`Cable`, not `Cable.001`) with **rotation 0** (FBX sockets may import with roll −90 — set to 0).
 6. **Material instances** (`.../Materials`), parent and parameters:
    - `MI_Scenery<Faction>` ← `M_Scenery_Opaque`: BaseColor/Normal/ORM = faction textures.

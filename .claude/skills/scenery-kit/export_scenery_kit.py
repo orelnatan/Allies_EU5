@@ -7,7 +7,7 @@
 #     mould_cm = (x, y, z) (the design size in cm); pivot = box centre
 #     (exception: the hook, whose pivot is moved to its top eye, so it hangs from the cable)
 #   - adds SOCKET_<Name> empties (Unreal reads them as static-mesh sockets)
-#   - exports Export/<SM_Scenery_Piece>.fbx (FBX settings of the building pipeline, Unit Scale 1.0)
+#   - exports Export/<SM_Scenery<Faction>_Piece>.fbx (FBX settings of the building pipeline, Unit Scale 1.0)
 #   - deletes the temporary copy and its sockets BEFORE the next piece
 #     (otherwise a second SOCKET_Cable becomes SOCKET_Cable.001 in the FBX)
 # The working models are never modified. The .blend is saved at the end.
@@ -40,7 +40,7 @@ done = []
 for src in list(bpy.data.collections[KIT].objects):
     if src.type != 'MESH' or src.get('export', True) is False:
         continue
-    piece = src.name.replace('SM_Scenery_', '')
+    piece = src.name.replace('SM_Scenery' + FACTION + '_', '').replace('SM_Scenery_', '')   # SM_SceneryUSA_Barrel -> Barrel
     m = Vector(src['mould_cm'])
     k = Vector((100 / m.x, 100 / m.y, 100 / m.z))
     shift = Vector(PIVOT_SHIFT.get(piece, (0, 0, 0)))
