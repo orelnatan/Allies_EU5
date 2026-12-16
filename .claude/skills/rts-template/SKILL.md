@@ -15,7 +15,7 @@ description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and 
 ## Project base classes (`/Game/Bases`, `/Game/Framework`)
 | Project Blueprint | C++ parent | Role |
 |---|---|---|
-| `BP_BuildingBase` | `ABuildingBase` | all buildings (`BP_US_Command_Center`, …) |
+| `BP_BuildingBase` | `ABuildingBase` | all buildings (`BP_USCommandCenter`, …) |
 | `BP_WorkAreaBase` | `AWorkArea` | build site / ghost placed by the dozer (`BP_WorkArea_<Building>`) |
 | `BP_BuildBuildingBase` | `UGameplayAbilityBase` | build ability: checks cost, spawns a draggable WorkArea (`GA_Build_<Building>` reparented to it) |
 | `BP_ConstructionUnitBase` | `AConstructionUnit` | construction site that rises with build progress + % label (`BP_Construction_<Building>` children); see the `construction-site` skill |

@@ -52,7 +52,7 @@ Invalid is 1.
 MI_Ghost_US_CommandCenter (Invalid = 0) and MI_Ghost_US_CommandCenter_Invalid (Invalid = 1). Plug in
 the Command Center textures and tune Opacity.
 
-4. In BP WorkArea_US_Command_Center, set the Mesh's slot 0 material to MI_Ghost_US_CommandCenter. Set
+4. In BP_WorkArea_USCommandCenter, set the Mesh's slot 0 material to MI_Ghost_US_CommandCenter. Set
 
 TemporaryHighlightMaterial to MI_Ghost_US_CommandCenter_Invalid, and clear OriginalMaterial (or set it
 to the valid instance). Then adjust HighlightDuration if needed. OriginalMaterial matters because your

@@ -66,7 +66,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
   - `GE_<B>_Defaults` – attribute defaults (copy of the Command Center's)
   - `T_<B>_Thumbnail` – icon for the ability, the building and the site
   - `Meshes/` – imported static meshes, `SM_<B>_Placeholder`, material instances, textures
-- Older buildings still use the old names (`US_Command_Center`, `GE_US_Command_CenterDefaults`); they get renamed later.
+- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USWarFactory`). The Command Center's meshes lost their import numbers (`SM_CC_Body`, not `SM_CC_Body_001`).
 
 ## 0.2 Naming
 | Thing | Pattern | Example |
@@ -614,7 +614,7 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 
 **1. Gameplay tag** (`GameplayTagsToolset`): `AddTag {tagName: 'Unit.Type.Building.<B>', comment: '', tagSource: 'Allies.ini'}`. To rename an old tag use `RenameTag` (it writes a `GameplayTagRedirects` line), then set the new tag on that building's `UnitTags`.
 
-**2. Attribute effect:** `AssetTools.duplicate` the Command Center's `GE_US_Command_CenterDefaults` → `GE_<B>_Defaults`. Tune health etc. later with the user.
+**2. Attribute effect:** `AssetTools.duplicate` the Command Center's `GE_USCommandCenter_Defaults` → `GE_<B>_Defaults`. Tune health etc. later with the user.
 
 **3. Building Blueprint CDO** (`BP_<B>`, on top of §6.4):
 | Property | Value |

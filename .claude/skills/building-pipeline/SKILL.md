@@ -36,8 +36,8 @@ description: Turning a building 3D model into a working RTS building — the loc
 
 ## Paths
 - Blender side (in the repo since 2026-12-16): `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\` with only the `.blend` and `Textures\` (doc §0.1). FBX exports are temporary: export, import, check, delete.
-  Today: `US_Command_Center\US_Command_Center.blend` and `US_Supply Depot\US_SupplyDepot.blend`.
-  In the CC `.blend` the merged ghost is still named `SM_US_CommandCenter_Ghost` (+ 3 `UCX_SM_US_CommandCenter_Ghost_*`): rename it to `SM_US_CommandCenter_Placeholder` at the next CC re-export.
+  Today: `USCommandCenter\USCommandCenter.blend` and `USSupplyDepot\USSupplyDepot.blend` (folders and files renamed 2026-12-16 to match the Unreal names).
+  In the CC `.blend` the merged ghost is still named `SM_US_CommandCenter_Ghost` (+ 3 `UCX_SM_US_CommandCenter_Ghost_*`): rename it to `SM_USCommandCenter_Placeholder` (the Unreal asset's name since 2026-12-16) at the next CC re-export.
 - Blender can be scripted **without an open window** for checks and path fixes: `"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <file.blend> --python <script.py>` (`bpy.ops.wm.save_mainfile()` to save; delete the `.blend1` it leaves).
 - Unreal side: `/Game/Factions/<Faction>/Buildings/<BuildingName>/`.
 
