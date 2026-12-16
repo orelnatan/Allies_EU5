@@ -2,7 +2,7 @@
 
 > **Purpose:** A proven, step-by-step workflow for taking a single, merged building model (e.g. a downloaded/generated FBX/GLB) and turning it into a fully set-up, animation-ready RTS building Blueprint in Unreal, using the RTSUnitTemplate plugin's **instanced (ISM) mode**.
 >
-> **Read first:** `Content\Workflows\Template Preffix.md` (project context) and the plugin wiki at `Plugins\RTSRPGUn5ea1cf63ca70V9\Source\RTS Unit Template _ Teufel Engineering Wiki.md`.
+> **Read first:** `Content\Workflows\Template Preffix.md` (project context) and the plugin wiki in `Plugins\RTSRPGUn5ea1cf63ca70V9\Source\Wiki\` (one file per wiki tab and C++ Reference chapter).
 >
 > **Tools used by the AI:** the Blender MCP (`execute_blender_code`, `look`) and the Unreal MCP (`ProgrammaticToolset.execute_tool_script`, ObjectTools, ActorTools, BlueprintTools, StaticMeshTools, MaterialTools, MaterialInstanceTools, AssetTools, SceneTools, EditorAppToolset).
 >

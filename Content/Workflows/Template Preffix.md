@@ -123,4 +123,4 @@ The full game is intended to feature:
 
 the plugin itself, located under the "Source" folder: Plugins\RTSRPGUn5ea1cf63ca70V9\Source
 
-Please use the Plugins\RTSRPGUn5ea1cf63ca70V9\Source\RTS Unit Template _ Teufel Engineering Wiki.md file for more information, this is the official developer docs.
+Please use the Plugins\RTSRPGUn5ea1cf63ca70V9\Source\Wiki\ folder for more information, this is the official developer docs (offline copy of https://wiki.teufel-engineering.com/RTSUnitTemplate).

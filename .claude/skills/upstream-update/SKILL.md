@@ -105,6 +105,20 @@ Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, 
 - Separation: our anti-hop fix vs upstream's `SpreadPush` (candidate to drop ours after a test).
 - WW2 features to use later: turrets/aim/recoil in one mesh (Sherman), flamethrower, Select Army key, death VFX, player colours, languages, defeat screen.
 
+### 2026-12-16 wiki refresh (docs 6.8.19, no code merge)
+The wiki moved to tabs; now kept as an offline folder `Source/Wiki/` (see `rts-template`). Compared with the old single-file export: all 269 old sections are still there, the 39 Reference chapters are almost unchanged, plus a new **QuickStart** (12 steps) and **Overview**. News from `03_Guide.md` "New in 6.8" and the Reference (classes checked in our source the same day):
+| Feature | Where | In our fork? | Notes |
+|---|---|---|---|
+| Plugin project settings (AI time scale, travel, formation keeping `bFormationEnabled`, `FormationBoostNear`, …) | `URTSUnitTemplateSettings` (*Project Settings → Plugins → RTS Unit Template*) | yes | Not looked at yet. |
+| **Formation keeping** while moving + picker widget | `UUnitFormationSubsystem`, `UUnitFormationGatherProcessor` / `SteerProcessor`, `UFormationSelectorWidget` | yes | Not the same as the drawn formation line (§3 above). |
+| **Capacity perf test** | console `RTS.PerfTest.Capacity` (`URTSPerfCapacityTest`) | yes | Use it for the planned stress test. |
+| **Attribute tree** (2nd upgrade track, own point pool, radial UI) | `UAttributeTreeWidget`, DataTable `FAttributeTreeNodeRow`, `ALevelUnit::InvestInAttributeTreeNode` / `GrantAttributeTreePoints`; tests `RTS.AttributeTree.Test`, `RTS.Speed.Test` | yes | Candidate for veterancy / upgrades. |
+| Tutorial, survival, boss waves | `ATutorialActor`, `UTutorialWidget`, `USurvivalScoreSubsystem`, `ABossWaveSpawner` | yes | Tutorial for campaigns later. |
+| New abilities | `UFlyingBuildingAbility`, `USupplyBoostAbility`, `UAreaBuffAbility`, `UFrontalSlashAbility`; `UAutoAbilitySubsystem`, `UAbilityTemplateSubsystem` | yes | Look at `USupplyBoostAbility` when we build the supply system. |
+| **Line of sight** | `URTSLineOfSightSubsystem` | **no** (comes with the next merge) | Re-check after the next update. |
+| Removed: unit AI controllers (Apr 2026; logic now in Mass state processors) and `ASelectionCircleActor` (May 2026; HUD draws the rings: `SelectionColor`, `SelectionThickness`, `SelectionSizeMultiplier`) | Reference `11_ai-controller`, `01_actors` | already gone | Project assets checked: none referenced them. |
+Still not documented: turrets in one mesh, flamethrower, `IsPlacementAllowed` / grid, death VFX, `bResistPush`, Select Army.
+
 Older updates (before this skill existed) already brought: start loadout, difficulty and lobby AI slots, key layouts, auto abilities, weather actor, logistics roads/pipelines, procedural maps, talent pause, under-attack minimap alerts, unit stats tooltip, story widgets. Grep the source before building any of these.
 
 ## 4. Problems found after updates, and fixes
@@ -120,4 +134,4 @@ Older updates (before this skill existed) already brought: start loadout, diffic
 - The Discord notes are short and sometimes pasted twice or with stray lines. Audit the diff, not the post.
 - The user's editor is live: values can change between two reads (the user toggled `bResistPush` while we talked). Re-read right before advising, and say when a value differs from what was read earlier.
 - A parent Blueprint default doesn't reach children that store their own value. Set flags like `bResistPush` on the base and on each existing child, compile, save, check in PIE (see `allies-unreal`).
-- The wiki `.md` in the plugin repo is re-exported by the user from `https://wiki.teufel-engineering.com/en/rts-unit-template` (last: 2026-12-12, cleaner Markdown, ~3800 lines). **Checked that day: same content as the old export, and none of the features in §3 (or the Nov updates) are in it.** The online wiki lags behind the code, so §3 + the source headers are the reference for new features. On every update, grep the wiki for a few new property names (e.g. `Flamethrower`, `VertexTurret`, `IsPlacementAllowed`) to see whether Silvan has documented them yet.
+- The wiki is kept offline in the plugin repo at `Source/Wiki/` (one file per tab and Reference chapter; downloaded by Claude, last 2026-12-16, docs 6.8.19). Since 2026-12-16 the site uses tabs, so the user can no longer copy-paste it: Claude refreshes it (recipe in `Wiki/README.md` and the `rts-template` skill). On every update: refresh the folder, `git diff` it in the plugin repo, and log the news in §3. The online wiki lags behind the code, so §3 + the source headers stay the reference for new features; grep the folder for a few new property names (e.g. `Flamethrower`, `VertexTurret`, `IsPlacementAllowed`) to see whether Silvan has documented them yet.

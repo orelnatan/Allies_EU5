@@ -9,8 +9,12 @@ description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and 
 - Blueprint-first: C++ classes are parents and the project subclasses them in Blueprint. **Change behavior in Blueprint first. Use C++ only when Blueprint can't do it** (then use the `plugin-cpp` skill).
 - **Before building a feature, check the `upstream-update` skill §3**: the template keeps gaining features (turrets in one mesh, flamethrower, placement grid, death VFX, select-army key, player colours, …).
 - Plugin `Content/` (assets) is the Fab copy from 2026-09-29 and is not in git; features added later that need upstream assets run without them.
-- Wiki (official docs, ~300 KB, ~3800 lines): `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md`. **Never read it whole.** Headings look like `[¶](#aworkarea) AWorkArea` followed by a `----` / `====` line (re-exported 2026-12-12 from the online wiki). Grep `\) AWorkArea\s*$` and read that section with Read offset/limit. The source `.h` is often more precise than the wiki.
-- **The wiki lags behind the code.** As of 2026-12-12 it has nothing on any feature from the Nov/Dec updates (weather, logistics, start loadout, key layouts, auto abilities, turrets, flamethrower, placement grid, death VFX, …). For those, use the `upstream-update` skill §3 and the source headers.
+- **Wiki (official docs, offline copy):** `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/Wiki/` (downloaded 2026-12-16, doc version 6.8.19, 43 pages, ~420 KB). Never read it whole and not at session start; use it on demand for every template system, feature or "how do I…":
+  - `01_Overview.md` (dependencies, what's inside), `02_QuickStart.md` (12 practical steps: first unit, spawning, GAS, buildings/workers/resources, fog/minimap, multiplayer, troubleshooting: **start here for a new system**), `03_Guide.md` (install, settings, example blueprints, animations, "New in 6.8" list), `04_Reference_Index.md` (every class → chapter).
+  - `Reference/NN_<chapter>.md`: C++ Reference, one file per chapter. Each class is a `## AClassName` heading.
+  - **How to search:** Grep the folder for the class/property (`## AWorkArea`, `bResistPush`, `Formation`) with `output_mode: files_with_matches`, then Read only that file (they are 1–22 KB). The source `.h` is often more precise than the wiki.
+  - **Refresh** when Silvan updates the wiki: see `Wiki/README.md` (curl every page under `/RTSUnitTemplate` + `/rts-unit-template`, keep `<div class="prose">`, convert to Markdown with `beautifulsoup4` + `markdownify` via `uv run`), then diff in the plugin repo and log the news in `upstream-update` §3.
+- **The wiki lags behind the code.** As of 2026-12-16 it lists the 6.8 systems only briefly (`03_Guide.md` "New in 6.8") and has nothing on turrets in one mesh, flamethrower, placement hook/grid, death VFX, `bResistPush` or Select Army. For those, use the `upstream-update` skill §3 and the source headers.
 
 ## Project base classes (`/Game/Bases`, `/Game/Framework`)
 | Project Blueprint | C++ parent | Role |
@@ -30,25 +34,25 @@ Check a parent live with `BlueprintTools.get_parent`.
 `AUnitBase` ← … `AGASUnit`, `ALevelUnit`, `AAbilityUnit`, `AMassUnitBase`, `APerformanceUnit`, `AWorkingUnitBase` → `ABuildingBase`, `AConstructionUnit`, `ATransportUnit`, `AHealingUnit`, `ASpeakingUnit`. Header folder: `Public/Characters/Unit/`.
 
 ## System → where to look
-| System | Wiki section (grep the heading) | Source |
+| System | Wiki file in `Source/Wiki/` (grep `## <Class>`) | Source |
 |---|---|---|
-| Buildings, ISM mode (`bUseSkeletalMovement`, `AdditionalISMNames`, `YawChaseISMName`) | `ABuildingBase`, `Mass Building States` | `Characters/Unit/BuildingBase.h`, `Mass/MassUnitPlacementProcessor` |
-| Build sites, ghost placement, construction | `AWorkArea`, `AConstructionUnit`, `Mass Worker States` (`UBuildStateProcessor`, `UGoToBuildStateProcessor`) | `Actors/WorkArea.h`; drop rules in `AExtendedControllerBase::DropWorkAreaForUnit` (incl. player cliff rule `PlayerCliffClearance`), hook `AWorkArea::IsPlacementAllowed`, grid `Components/BuildPlacementPreviewComponent.h` |
-| Unit separation / pushing | `Mass Avoidance` | `Mass/Avoidance/UnitSeparationProcessor.cpp`; heavy units = `UMassActorBindingComponent::bResistPush` (our rule: the standing heavy one holds, CVar `rts.Separation.HeavyStandingHolds`) |
-| Turrets, weapon aim, body sway (material-driven), flamethrower | — (new 2026-12-11) | `UMassActorBindingComponent::VertexTurret / VertexTurrets3D / VertexAim / BodySway`; `AUnitBase::Flamethrower`, `Mass/Flamethrower/` |
-| Death VFX | — | `APerformanceUnit::LayeredDeadVFX`, `DeathShockwave*`, `System/DeathVFXBudgetSubsystem.h` |
-| Workers, resources, economy | `AWorkResource`, `AWorkingUnitBase`, `AResourceGameMode`, `UResourceAttributeSet`, `FBuildingCost` | `Actors/WorkResource.h`, `GAS/ResourceAttributeSet.h` |
-| Abilities, attributes, costs | `GAS Module`, `UGameplayAbilityBase`, `UAttributeSetBase`, `FAbilityCostData` | `GAS/` |
-| Unit AI states (idle, chase, attack, patrol, death) | `Mass States Technical Documentation` | `Mass/States/` |
-| Movement, avoidance, formation, replication | `Mass Avoidance`, `Mass Replication`, `Mass Module` | `Mass/` |
-| Camera | `Camera System: Technical Deep Dive`, `ACameraBase`, `AExtendedCameraBase` | `Characters/Camera/`. Allies config on `BP_RTSCameraPawn` (approved 2026-12-11): FOV 40, tilt −55 (`SpringArmRotator` + `SpringArmMaxRotator` + arm rotation), `ZoomPosition` = `MaxZoomOutArmLength` = `ZoomOutPosition` = 7500, `MinZoomInArmLength` 4000 (our C++ addition), `EdgeScrollSpeedScale` 1.4. After any CDO edit: compile, save, check the live PIE pawn. |
-| Selection, input, commands | `RTS Player Controller`, `AControllerBase`, `ACustomControllerBase` | `Controller/` |
-| HUD, selection box | `HUD Technical Deep-Dive` | `Hud/HUDBase.h` |
-| Fog of war, minimap | `AFogActor`, `AMinimapActor` | `Actors/FogActor.h` |
-| Teams | `UPlayerTeamSubsystem` | `System/PlayerTeamSubsystem.h` |
-| Save/load | `RTS Save System` | `Save/`, `System/GameSaveSubsystem.h` |
-| Widgets | `Widgets Technical Documentation` | `Widgets/` |
-| Projectiles | `AProjectile`, `Mass Projectile Module` | `Actors/Projectile.h`, `Mass/Projectile/` |
+| Buildings, ISM mode (`bUseSkeletalMovement`, `AdditionalISMNames`, `YawChaseISMName`) | `ABuildingBase` (Reference/09_characters-unit, 37_unit-classes), Reference/25_mass-building-states | `Characters/Unit/BuildingBase.h`, `Mass/MassUnitPlacementProcessor` |
+| Build sites, ghost placement, construction | `AWorkArea` (Reference/01_actors), `AConstructionUnit` (09/37), Reference/27_mass-worker-states (`UBuildStateProcessor`, `UGoToBuildStateProcessor`); QuickStart §9 | `Actors/WorkArea.h`; drop rules in `AExtendedControllerBase::DropWorkAreaForUnit` (incl. player cliff rule `PlayerCliffClearance`), hook `AWorkArea::IsPlacementAllowed`, grid `Components/BuildPlacementPreviewComponent.h` |
+| Unit separation / pushing | Reference/21_mass-avoidance | `Mass/Avoidance/UnitSeparationProcessor.cpp`; heavy units = `UMassActorBindingComponent::bResistPush` (our rule: the standing heavy one holds, CVar `rts.Separation.HeavyStandingHolds`) |
+| Turrets, weapon aim, body sway (material-driven), flamethrower | — (not documented yet) | `UMassActorBindingComponent::VertexTurret / VertexTurrets3D / VertexAim / BodySway`; `AUnitBase::Flamethrower`, `Mass/Flamethrower/` |
+| Death VFX | — (not documented yet) | `APerformanceUnit::LayeredDeadVFX`, `DeathShockwave*`, `System/DeathVFXBudgetSubsystem.h` |
+| Workers, resources, economy | `AWorkResource` (01_actors), `AWorkingUnitBase` (09/37), `AResourceGameMode` (17_gamemodes), `UResourceAttributeSet` (15_gas-module), `FBuildingCost` (14_core); QuickStart §9 | `Actors/WorkResource.h`, `GAS/ResourceAttributeSet.h` |
+| Abilities, attributes, costs | Reference/15_gas-module, 20_mass-abilitys, `FAbilityCostData` (14_core); QuickStart §8 | `GAS/` |
+| Unit AI states (idle, chase, attack, patrol, death) | Reference/26_mass-states, 24_mass-signals | `Mass/States/` |
+| Movement, avoidance, formation, replication | Reference/21_mass-avoidance, 23_mass-replication, 28_mass-module; formation keeping: 03_Guide "New in 6.8" | `Mass/` |
+| Camera | Reference/04_camera-system, 05_camera | `Characters/Camera/`. Allies config on `BP_RTSCameraPawn` (approved 2026-12-11): FOV 40, tilt −55 (`SpringArmRotator` + `SpringArmMaxRotator` + arm rotation), `ZoomPosition` = `MaxZoomOutArmLength` = `ZoomOutPosition` = 7500, `MinZoomInArmLength` 4000 (our C++ addition), `EdgeScrollSpeedScale` 1.4. After any CDO edit: compile, save, check the live PIE pawn. |
+| Selection, input, commands | Reference/13_rts-player-controller, 12_controller-input | `Controller/` |
+| HUD, selection box | Reference/19_hud | `Hud/HUDBase.h` |
+| Fog of war, minimap | `AFogActor`, `AMinimapActor` (01_actors); QuickStart §10 | `Actors/FogActor.h` |
+| Teams | `UPlayerTeamSubsystem` (36_system-module) | `System/PlayerTeamSubsystem.h` |
+| Save/load | Reference/34_rts-save-system | `Save/`, `System/GameSaveSubsystem.h` |
+| Widgets | Reference/39_widgets | `Widgets/` |
+| Projectiles | `AProjectile` (01_actors), Reference/22_mass-projectile-module | `Actors/Projectile.h`, `Mass/Projectile/` |
 
 ## Known behavior (append as learned)
 - ISM-mode buildings: the runtime ignores the Blueprint component hierarchy. Moving parts are sibling ISM components listed in `AdditionalISMNames`. `FinalTransform = Instance.CurrentRelativeTransform * BaseTransform`.

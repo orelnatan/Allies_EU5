@@ -13,7 +13,7 @@ the game vision and the RTS template it is built on.
 
 ## The RTS template (RTSUnitTemplate plugin)
 - Plugin source: `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/`. Hybrid MassAI + Character + Gameplay Ability System, multiplayer-ready. C++ classes are meant to be used as Blueprint parents.
-- **Official docs:** `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/RTS Unit Template _ Teufel Engineering Wiki.md` (~300 KB, too large to read whole). Whenever a task touches a template system (units, buildings, WorkArea, abilities, camera, HUD, fog of war, Mass, etc.), search it with Grep and read the relevant sections before answering or changing anything.
+- **Official docs:** offline copy of Silvan's wiki in `Plugins/RTSRPGUn5ea1cf63ca70V9/Source/Wiki/` (`README.md`, `01_Overview`, `02_QuickStart`, `03_Guide`, `04_Reference_Index`, `Reference/01_actors.md` … `39_widgets.md`). Don't read it at session start. Whenever a task touches a template system (units, buildings, WorkArea, abilities, camera, HUD, fog of war, Mass, etc.), Grep the folder for the class or keyword and read only the matching file or section before answering or changing anything. How to search it and how to refresh it: `rts-template` skill.
 
 ## Workflow docs (`Content/Workflows/`)
 Read the matching doc before doing that kind of task:
