@@ -29,7 +29,7 @@ Our own plugin commits (`git log --first-parent --no-merges --author=Orel`), new
 |---|---|---|
 | (2026-12-16) | Vision rule: the drop check reaches as far as the fog mask draws (pixel rounding + 10 % soft edge, `RevealReach`), so a clear ghost at the fog edge is no longer refused; the vision/placement refusal now logs a line (`plugin-cpp` lessons 2026-12-16) | `WorkArea.cpp` (`IsFootprintSeenByTeam`), `ExtendedControllerBase.cpp` (`DropWorkAreaForUnit`) |
 | (2026-12-16) | Hand-off bridge at 100 %: work area shows its placeholder (asset materials) until the finished building draws; called at once from the finish block (`construction-site` plugin change 6) | `WorkArea.cpp` (`HideWhenFinishedBuildingVisible`), `UnitStateProcessor.cpp` |
-| (2026-12-12) | Heavy standing unit holds vs another heavy (CVar `rts.Separation.HeavyStandingHolds`), §4 | `Mass/Avoidance/UnitSeparationProcessor.cpp` |
+| (2026-12-12) | Heavy standing unit holds vs another heavy (CVar `rts.Separation.HeavyStandingHolds`), §4. Since merge `1ad63121` (2026-12-17) it sits on upstream's weights: after `RTSPushWeight::Shares` it overrides the shares to 0 (standing) / 2 (moving) when both units are `bResistPush` (both weigh 1e6, so weights alone would split the push) | `Mass/Avoidance/UnitSeparationProcessor.cpp` |
 | `b02e20ec` | `ACameraBase::MinZoomInArmLength` | `CameraBase.h/.cpp` |
 | `93628b32` | Build speed bonus counts only dozers in `Build` state | `UnitStateProcessor.cpp` |
 | `8bf22a0e` | Construction site at placement (`bSpawnConstructionUnitOnPlacement`, `SpawnConstructionUnit`, AI orphan cleanup, Dead-handler guard) | `WorkArea.h/.cpp`, `ExtendedControllerBase.cpp`, `UnitStateProcessor.cpp` |
@@ -45,7 +45,10 @@ Our own plugin commits (`git log --first-parent --no-merges --author=Orel`), new
 Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, replaced by `17c79826`), `e337c25e` + `b9c9cf63` (left-click orders).
 
 **Our Blueprint settings that depend on template semantics** (re-check each one against the diff on every update):
-- `bResistPush = true` on the `MassActorBindingComponent` of `BP_VehicleUnitBase`, `BP_Sherman_M4`, `BP_Caterpillar_D7_Dozer` (infantry: false). See §4.
+- `bResistPush = true` on the `MassActorBindingComponent` of `BP_VehicleUnitBase`, `BP_Sherman_M4`, `BP_Caterpillar_D7_Dozer` (infantry: false). See §4. Since 2026-12-17 it means weight 1e6 in `FMassAgentCharacteristicsFragment::GetPushWeight`.
+- `PushWeight` (same component, default 0 = from the footprint): not set by us anywhere. If we ever set it on a vehicle that has `bResistPush`, it is ignored (`bResistPush` wins).
+- `bRequiresLineOfSight` (same component, default **true**): only counts for straight-projectile units; we have none yet. Decide per unit when the first ranged unit exists.
+- `DeathShockwaveMaterial` (`APerformanceUnit`): **empty on all our Blueprints**. Setting it also switches on the death blast (damage + push to every team), not just the shock-wave look.
 - Work areas: `bHideMeshOnBuildStart`, `bSpawnConstructionUnitOnPlacement`, `ConstructionUnitReachFactor 0.5`, `bConstructionUnitBuildsAlone = false`, `MaxWorkerCount 3`.
 - Construction sites: `MinConstructionScale = MaxConstructionScale = 1`, zeroed rotate/oscillate/pulsate.
 - Camera (`BP_RTSCameraPawn`): FOV 40, tilt −55, `ZoomPosition` = `MaxZoomOutArmLength` = `ZoomOutPosition` = 7500, `MinZoomInArmLength` 4000, `EdgeScrollSpeedScale` 1.4.
@@ -106,6 +109,10 @@ Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, 
 - Placement: test the cliff rule near rocks/cliffs/coast; decide on the grid (needs Silvan's Content) and the `IsPlacementAllowed` hook for our rules.
 - Separation: our anti-hop fix vs upstream's `SpreadPush` (candidate to drop ours after a test).
 - WW2 features to use later: turrets/aim/recoil in one mesh (Sherman), flamethrower, Select Army key, death VFX, player colours, languages, defeat screen.
+- (2026-12-17) When the Sherman/first ranged unit fires: decide whether finished buildings may block its shots (`bRequiresLineOfSight` per unit; Zero Hour mostly shoots over buildings). Artillery/mortars use arc projectiles and skip it anyway.
+- (2026-12-17) When vehicles/buildings get explosion VFX: setting `DeathShockwaveMaterial` also turns on the death blast for that unit. Tune `rts.DeathBlast.*` then (friendly fire included), or set `Enable 0`.
+- (2026-12-17) Planes: try `AirGroundAttackMode` (`MeleeDescendOnGround` + `GroundAttackFlyHeight`) for strafing.
+- (2026-12-17) With auto weight, a vehicle without `bResistPush` is already ~10–15× a soldier. `bResistPush` is still needed between vehicles (our heavy-standing rule only looks at `bResistPush` units). Keep it on vehicles.
 
 ### 2026-12-16 wiki refresh (docs 6.8.19, no code merge)
 The wiki moved to tabs; now kept as an offline folder `Source/Wiki/` (see `rts-template`). Compared with the old single-file export: all 269 old sections are still there, the 39 Reference chapters are almost unchanged, plus a new **QuickStart** (12 steps) and **Overview**. News from `03_Guide.md` "New in 6.8" and the Reference (classes checked in our source the same day):
@@ -117,9 +124,24 @@ The wiki moved to tabs; now kept as an offline folder `Source/Wiki/` (see `rts-t
 | **Attribute tree** (2nd upgrade track, own point pool, radial UI) | `UAttributeTreeWidget`, DataTable `FAttributeTreeNodeRow`, `ALevelUnit::InvestInAttributeTreeNode` / `GrantAttributeTreePoints`; tests `RTS.AttributeTree.Test`, `RTS.Speed.Test` | yes | Candidate for veterancy / upgrades. |
 | Tutorial, survival, boss waves | `ATutorialActor`, `UTutorialWidget`, `USurvivalScoreSubsystem`, `ABossWaveSpawner` | yes | Tutorial for campaigns later. |
 | New abilities | `UFlyingBuildingAbility`, `USupplyBoostAbility`, `UAreaBuffAbility`, `UFrontalSlashAbility`; `UAutoAbilitySubsystem`, `UAbilityTemplateSubsystem` | yes | Look at `USupplyBoostAbility` when we build the supply system. |
-| **Line of sight** | `URTSLineOfSightSubsystem` | **no** (comes with the next merge) | Re-check after the next update. |
+| **Line of sight** | `URTSLineOfSightSubsystem` | yes since merge `1ad63121` (2026-12-17) | See the 2026-12-17 table below. |
 | Removed: unit AI controllers (Apr 2026; logic now in Mass state processors) and `ASelectionCircleActor` (May 2026; HUD draws the rings: `SelectionColor`, `SelectionThickness`, `SelectionSizeMultiplier`) | Reference `11_ai-controller`, `01_actors` | already gone | Project assets checked: none referenced them. |
 Still not documented: turrets in one mesh, flamethrower, `IsPlacementAllowed` / grid, death VFX, `bResistPush`, Select Army.
+
+### 2026-12-17 merge `1ad63121` (upstream `390034ba` → `cf78c50c`, branch `feat/los-push-weight-death-blast`, 30 files, +1.6K lines)
+Audit result: not critical. Fork diff unchanged (same files, same `Allies:` counts), no `BindWidget`, nothing removed from `Public/`, no hard-coded asset paths, DLL newer than every source file. Wiki checked the same day: still docs 6.8.19 and none of the names below are in it (only a one-line "Line of sight" in `03_Guide.md`), so the offline copy was not refreshed.
+| Feature | Where (class / property) | Default | Notes for Allies |
+|---|---|---|---|
+| **Unit weight** (heavy units aren't shoved by light ones; light ones slide around them) | `UMassActorBindingComponent::PushWeight` (0 = auto: footprint area / a 40 uu soldier circle), `FMassAgentCharacteristicsFragment::GetPushWeight` (`bResistPush` = 1e6), `RTSPushWeight::Shares` (`UnitMassTag.h`, `HeavyRatio` 2: 2× heavier = doesn't move at all, between that by ratio). Used in `UnitSeparationProcessor` (push + nudge), `UnitMovingAvoidanceProcessor` (`WeightScale`: a heavy unit no longer steers around light ones), attack nudges in Chase/Pause | on | Replaces the 2026-12-12 `bResistPush` yield rule. Our heavy-standing fix was re-fitted on top during the merge (§2). Tanks/dozer now drive through infantry and the soldiers make way (Zero Hour feel). |
+| **Line of sight** for direct-fire ranged units | `URTSLineOfSightSubsystem` (`Core/RTSLineOfSight.h`), `UMassActorBindingComponent::bRequiresLineOfSight`, `FMassCombatStatsFragment::bRequiresLineOfSight`; console `RTS.LOS.*` (`Debug`, `CacheSeconds`, `MoveTolerance`, `MaxTracesPerFrame`) | **on** (only `UseProjectile` + projectile without arc) | Blockers: landscape (trace) and living `ABuildingBase` shapes (`BoxCollision` box + mesh box, math, no collision channel). Units, energy walls, our construction sites (`AConstructionUnit` is not `ABuildingBase`) and work areas never block. Arc projectiles (`ArcHeight` / `ArcHeightDistanceFactor` > 0, e.g. artillery) skip it. |
+| **Air/ground attack modes** | `AUnitBase::AirGroundAttackMode` (`Default` / `GroundProjectileAirMelee` / `MeleeDescendOnGround`), `GroundAttackFlyHeight` 150, `UsesProjectileAgainstCurrentTarget`, `GetEffectiveFlyHeight` | `Default` (old behaviour) | Candidate for planes (strafing runs that dive onto ground targets). |
+| **Death blast** (exploding buildings/vehicles damage + push nearby units of **all** teams, scaled by `ScaleDeadVFX`) | `URTSDeathBlastSubsystem` (`Core/RTSDeathBlast.h`), queued from `AUnitBase::DeadMultiCast`; CVars `rts.DeathBlast.Enable` 1, `Radius` 220, `Damage` 45, `Push` 260, `EdgeFactor` 0.35, `MinDamageFraction` 0.3, `PushTime` 0.35, `Debug` | on, but only for units with a `DeathShockwaveMaterial` | **Inactive for us** (no Blueprint sets that material, and `M_DeathShockwave_AH` is upstream Content we don't have). Buildings are never damaged or pushed by it. |
+| Varied death explosions; building explosions start near the ground | `APerformanceUnit` death VFX, `rts.DeathVFX.Variation` | on | Only with `LayeredDeadVFX` / death VFX set. |
+| Abilities: aimed casts track a moving unit; queue bypass | `FMassAITargetFragment::AbilityTargetEntity` (`CastingStateProcessor`), `UGameplayAbilityBase::bSkipsAbilityQueueLimit` | off | — |
+| ESC menu pauses single player; Pause button hidden in SP/replays | `UMapMenuWidget` | — | Only if we use their map menu. |
+| Fix: extension build ability unlocked after the extension dies | `ABuildingBase::RefreshExtensionBuildAbility`, `NotifyOriginExtensionGone`; called from `AConstructionUnit::EndPlay` and `UnitStateProcessor` (dead site, `HandleStartDead`) | — | Touches the same `UnitStateProcessor` block as our site code; no conflict. |
+| Fix: losing the base ends the match at once | `ARTSGameModeBase::CheckWinLoseCondition` (lose check opens at start + 10 s; `AllBuildingsDestroyed` only after the team ever had buildings) | — | New `[WinLose]` log line. |
+| Fix: reinforcement armies go to the rally point | `UStartLoadoutComponent` | — | — |
 
 Older updates (before this skill existed) already brought: start loadout, difficulty and lobby AI slots, key layouts, auto abilities, weather actor, logistics roads/pipelines, procedural maps, talent pause, under-attack minimap alerts, unit stats tooltip, story widgets. Grep the source before building any of these.
 
