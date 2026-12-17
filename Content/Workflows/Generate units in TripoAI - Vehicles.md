@@ -15,7 +15,7 @@
 
 ## Export to Dasktop
 
-- The exported 3D is a model with state - "Brand New"
+- The exported 3D is a model with state - "Pristine"
 
 ## Scale (agreed 2026-12-11)
 

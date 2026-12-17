@@ -134,16 +134,57 @@ Design target: 8 armies, 5 factions, 15–17 unique buildings per faction (~85 i
 | CPU | None | None | **Yes**: actors, AI, GAS, replication |
 | Disk | ~14 bytes/triangle (~3 MB per 200K version) | ~11–13 MB per building at 2K (~43–53 MB at 4K) | — |
 
-## 0.5 Damage states (Light / Heavy / Wreck): fixed rules
-- **Never generated in Tripo.** Tripo makes only the Brand New building. A new Tripo generation means a new shape, new UVs and a new texture set, and all segmentation work would be lost.
-- Made in Blender as a chain: **Brand New → copy → Light → copy → Heavy → copy → Wreck**, so damage builds up. Each copy keeps every part name, pivot, socket and the **same UVs**.
-- Finish the Brand New version completely (segmentation, pivots, collision, sockets) before making any damage version, so every copy inherits it.
+## 0.5 Damage states (Pristine / Damaged / Heavily / Rubble): fixed rules
+**Names (industry standard, agreed 2026-12-17):** Pristine → Damaged → Heavily → Rubble. Pristine, Damaged and Heavily are the living building, swapped at health thresholds. Rubble is what stays after it dies. Vehicles use the same names, with **Wreck** in place of Rubble.
+
+| State | Mesh names (US Command Center as the example) | Blender collection | Unreal folder |
+|---|---|---|---|
+| Pristine | no suffix: `SM_USCC_Body`, `SM_USCC_Dish`, … (the normal meshes) | `USCC_Pristine` | `Meshes/` |
+| Damaged | `SM_USCC_Body_Damaged`, … (only parts that change) | `USCC_Damaged` | `Meshes/Damage/` |
+| Heavily | `SM_USCC_Body_Heavily`, `SM_USCC_Dish_Heavily`, … | `USCC_Heavily` | `Meshes/Damage/` |
+| Rubble | `SM_USCommandCenter_Rubble`: one merged mesh. It stands for the whole building, so it takes the full base name, like the placeholder | `USCC_Rubble` | `Meshes/Damage/` |
+
+- **One `.blend` holds every state**, like it holds the placeholder: one collection per state (table above). Each state is exported on its own.
+- Only parts that visibly change get a damaged mesh. Unchanged parts (doors, wheels, flag) are reused, hidden or knocked off by the Blueprint.
+- Collision: Damaged and Heavily reuse the Pristine UCX. Rubble gets its own simple UCX, or none.
+- Fire, smoke and spark points are sockets on the damaged meshes, made as empties: `SOCKET_FX_Fire_01`, `SOCKET_FX_Smoke_01`, `SOCKET_FX_Sparks_01`, … Heavily gets more and bigger ones.
+- **Shared damage assets** (all factions, all buildings):
+  - Unreal: `/Game/Assets/BuildingDamage/` with `Materials/` (`M_BuildingDamage_*`, `MI_BuildingDamage_*`, tileable `T_BuildingDamage_*`), `Decals/` (`DM_*`) and `FX/` (`NS_Building_*`). Git tracks it through the `!Content/Assets/BuildingDamage/` line in `.gitignore` (the rest of `Content/Assets` is ignored).
+  - Blender: `SourceArt\Shared\BuildingDamage\Textures\`, linked from building `.blend` files by a relative path (`//../../../../Shared/BuildingDamage/Textures/...`).
+- **Never generated in Tripo.** Tripo makes only the Pristine building. A new Tripo generation means a new shape, new UVs and a new texture set, and all segmentation work would be lost.
+- Made in Blender as a chain: **Pristine → copy → Damaged → copy → Heavily → copy → Rubble**, so damage builds up. Each copy keeps every part's name (plus its state suffix), pivot, socket and the **same UVs**.
+- Finish the Pristine version completely (segmentation, pivots, collision, sockets) before making any damage version, so every copy inherits it.
 - Geometry tools: cut holes, break edges, push dents, delete or drop parts (e.g. the dish falls). Keep the silhouette recognizable. **Never use Decimate, Remesh or Voxel.**
-- Surfaces: **no new textures per building.** Every damage state uses the Brand New texture set, plus:
+- Surfaces: **no new textures per building.** Every damage state uses the Pristine texture set, plus:
   - a **shared tileable damage material set** (soot, scorch, rubble, charred wood, rusty metal), made once for all buildings of all factions, blended on top by a mask (vertex colors or a small grayscale mask);
   - new faces created by cuts (broken wall edges, insides of holes) get the shared rubble/concrete material through a **second material slot**;
-  - decals in Unreal (cracks, burns, bullet holes), and later Niagara smoke and fire on Heavy and Wreck.
+  - decals in Unreal (cracks, burns, bullet holes), and later Niagara smoke and fire on Heavily and Rubble.
 - Fallback only if the blend isn't good enough for a specific building: repaint BaseColor (and maybe Roughness) on the same UVs, stored at **2K**.
+
+### 0.5a Death and Rubble (agreed 2026-12-17)
+Health reaches 0 → Heavily becomes Rubble. Three layers: **effects** (always), **how the building leaves**, **Rubble** (always). Vanilla Zero Hour only hides the building at once behind the effects. We want better than that.
+
+**Death sequence (target):**
+1. Explosion, fireball, dust and smoke play. The template already has building death effects: `LayeredDeadVFX`, explosions starting near the ground, `rts.DeathVFX.*`; see the `upstream-update` skill.
+2. The Heavily version is hidden at once and its **Chaos collapse** plays: about **10 big pieces** (walls, roof, chimney, dish, doors, flagpole, flag, wheels…), never hundreds of small chunks. Pieces stick until pushed hard enough, tip and fall, then settle.
+3. The settled pieces sink into the ground under the smoke. **Rubble** (`SM_<B>_Rubble`) stays.
+4. Later, the Rubble slowly sinks away (stays ~2 min, then sinks over ~5–10 s; tune by eye; the scorch decal fades with it). Placing a new building on it makes it sink away quickly (~1–2 s) before the construction site takes the spot.
+
+**The collapse asset (`GC_<B>_Collapse`, in `Meshes/Damage/`):** made in **Unreal Fracture Mode**, with no Blender work. Hand-placed **planar cuts** split `SM_<Short>_Body_Heavily` along its real walls (about 6–10 pieces). The parts that are already separate (dish, doors, flag, wheels) are added as they are. Cut faces get `M_BuildingDamage_Cut`. Full base name, like Rubble, because it stands for the whole building.
+- **Risk:** Tripo meshes are often open shells, and cut faces on an open shell can come out wrong or missing. **Test Fracture Mode on the Command Center body before any damage work starts.** Blender fallback, only for a building whose cuts look bad: cut a *copy* of its finished Heavily body into the pieces. The four state meshes are never redone.
+
+**Fallback: sink instead of collapse.** The whole Heavily building (body plus every part, as one unit) sinks into the ground inside dust and smoke, then Rubble. Used when:
+- the building dies **off-screen or under fog of war** (no physics nobody sees; it may even swap straight to Rubble);
+- the **Low** graphics setting;
+- too many buildings collapse at the same moment: a cap on simultaneous Chaos collapses, set by the planned stress test, like the template's `UDeathVFXBudgetSubsystem` for death effects. With ~10 pieces per building, the cap should rarely matter.
+
+At death, stop the part animations (door tweens, flag wind) before the collapse or sink. Buildings draw their parts in the template's ISM mode, so check how the template moves a building before choosing what to lower in the sink.
+
+**Rubble rules:**
+- Rubble is **its own actor**, spawned at death. The template removes the building actor after its `DespawnTime`.
+- Rubble does **not** block units or navigation (no collision with units, no navmesh hole), and the building's navigation hole goes away at death as usual. Keep it low and flat so tanks crossing it look right.
+- New buildings **may be placed on Rubble**: the placement check ignores it, and placing removes it (quick sink).
+- Effect-only physics: the collapse runs on each player's machine only and isn't replicated. The server decides only the gameplay: dead, footprint free, navigation updated.
 
 ---
 

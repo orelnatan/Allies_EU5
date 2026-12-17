@@ -1,6 +1,6 @@
 ---
 name: building-pipeline
-description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules (made in Blender from Brand New, never in Tripo), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, or when fixing or re-exporting an existing one (Command Center, Barracks, Supply Center, War Factory, …).
+description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules and names (Pristine → Damaged → Heavily → Rubble, made in Blender, never in Tripo; folders and shared damage assets), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, or when fixing or re-exporting an existing one (Command Center, Barracks, Supply Center, War Factory, …).
 ---
 
 # Building pipeline (Blender → Unreal)
@@ -11,7 +11,16 @@ description: Turning a building 3D model into a working RTS building — the loc
 - **Tripo:** HD Model, H3.1 "Refined & Reliable", **4K**, **PBR ON**, **Triangle**, **200K**. The same for every building.
 - **Never decimate a Tripo mesh** (no Decimate, Remesh or Voxel): its texture is baked to those exact triangles and gets stretched. For fewer triangles, regenerate in Tripo. Cut, separate, delete and push are fine.
 - **Unreal:** `MaxTextureSize = 2048` on every building texture (4K master kept inside), Nanite on for rigid parts.
-- **Damage states:** never from Tripo. Made in Blender as a chain (Brand New → Light → Heavy → Wreck), same UVs, same texture set, plus a shared tileable damage material, a second slot for cut faces, and decals.
+- **Damage states (names agreed 2026-12-17, industry standard; full rules and naming table in doc §0.5):** never from Tripo. Made in Blender as a chain **Pristine → Damaged → Heavily → Rubble**, same UVs, same texture set, plus a shared tileable damage material, a second slot for cut faces, and decals. Discrete mesh swap at health thresholds, with effects layered on top.
+  - Pristine meshes have no suffix (`SM_USCC_Body`). Damaged/Heavily add the state (`SM_USCC_Body_Damaged`, `SM_USCC_Body_Heavily`), only for parts that change. Rubble is one merged mesh with the full base name (`SM_USCommandCenter_Rubble`).
+  - All states live in the building's one `.blend`, one collection per state (`USCC_Pristine`, `USCC_Damaged`, `USCC_Heavily`, `USCC_Rubble`). In Unreal, damaged meshes go in `Meshes/Damage/` (the user may revisit this once they see it).
+  - Shared damage materials, decals and Niagara: `/Game/Assets/BuildingDamage/{Materials,Decals,FX}` (kept in git by a `.gitignore` exception); Blender textures in `SourceArt\Shared\BuildingDamage\Textures\`.
+  - `check_names.py` accepts the state suffixes, the Rubble mesh and the shared `M_/T_BuildingDamage_*` names.
+- **Death and Rubble (agreed 2026-12-17, doc §0.5a):** effects + Chaos collapse of about **10 big pieces** (the user rejects "300-chunk jigsaw" fracture) + Rubble that units drive over and that can be built on; it sinks away later.
+  - `GC_<B>_Collapse` is made in **Unreal Fracture Mode** (hand-placed planar cuts on the Heavily body, plus the existing parts), **no Blender**. The user doesn't want Blender rework after the four states. Blender is only a per-building fallback if cut faces on a Tripo open shell look bad, and it never redoes the state meshes.
+  - **To do first:** a Fracture Mode test on the Command Center body before any damage work, to learn whether Tripo shells cut cleanly.
+  - Fallback = the whole building sinks (off-screen or fogged deaths, Low setting, simultaneous-collapse cap from the stress test).
+  - Event-graph / Blueprint work for death is its own roadmap step.
 - Don't argue for lower triangle counts or 4K-in-game again without new evidence. The user approved this standard after testing it.
 
 ## Routine

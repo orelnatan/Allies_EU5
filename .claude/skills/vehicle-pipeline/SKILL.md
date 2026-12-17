@@ -1,6 +1,6 @@
 ---
 name: vehicle-pipeline
-description: Creating RTS vehicles — TripoAI generation settings, segmentation, and producing the four damage-state meshes (Brand New, Light damage, Heavy damage, Skeleton/wreck) in Blender via MCP, then bringing them into Unreal on one unit Blueprint. Use for any new vehicle (tank, truck, jeep, dozer…) or damage-state work.
+description: Creating RTS vehicles — TripoAI generation settings, segmentation, and producing the four damage-state meshes (Pristine, Damaged, Heavily, Wreck — industry names, same as buildings but Wreck instead of Rubble) in Blender via MCP, then bringing them into Unreal on one unit Blueprint. Use for any new vehicle (tank, truck, jeep, dozer…) or damage-state work.
 ---
 
 # Vehicle pipeline
@@ -10,18 +10,19 @@ description: Creating RTS vehicles — TripoAI generation settings, segmentation
 ## 1. Generate (done by the user in TripoAI)
 - Write the prompts for multiview images (front/side/back/top of the vehicle, WW2-accurate, RTS-readable silhouette).
 - TripoAI: **Multiview to 3D → Model tab → HD Model**. Geometry & Texture: **Texture 4K, Triangles 12,000**. Leave the rest default.
-- Segmentation tool, then export to the Desktop. That export is the **"Brand New"** state.
+- Segmentation tool, then export to the Desktop. That export is the **Pristine** state.
 
 ## 2. Damage states (AI in Blender via MCP)
-Each state is a **duplicate of the previous one**, never re-made from scratch:
-`Brand New → Light → Heavy → Skeleton`.
-Across all states, keep **part names, origins/pivots, UVs and hierarchy identical**, so the game can swap meshes on one Blueprint. Metallic and normal maps are shared.
+**Names (industry standard, agreed 2026-12-17, same as buildings):** `Pristine → Damaged → Heavily → Wreck`. Buildings end in Rubble, vehicles in **Wreck**. Pristine, Damaged and Heavily are the living vehicle; Wreck is what stays after it dies.
+Each state is a **duplicate of the previous one**, never re-made from scratch.
+Across all states, keep **part names (plus the state suffix), origins/pivots, UVs and hierarchy identical**, so the game can swap meshes on one Blueprint. Metallic and normal maps are shared.
+- Mesh names: Pristine has no suffix (`SM_<Short>_Hull`); the others add the state (`SM_<Short>_Hull_Damaged`, `_Heavily`, `_Wreck`). One `.blend` per vehicle, one collection per state (`<Short>_Pristine`, `<Short>_Damaged`, …), like buildings (building doc §0.5). The vehicle short code and folder are still open (below).
 
 | State | Mesh | Paint / roughness |
 |---|---|---|
-| **Light** (from Brand New) | No subdivision. Shallow dents, small bent panels, one smashed or missing light. Still driveable. | Keep the camo. Short tan scratch ticks and dark impact specks, scattered (not stripes or a grid). Light dirt. Roughness raised only on the chips. |
-| **Heavy** (from Light) | Subdivide only large panels. Real dents, bent metal, cuts, scorch craters readable from the RTS camera. May delete 1–2 wheels or running gear (put a couple back if a whole side goes missing). Looks immobilized. | Keep the scratches. Add blotchy orange rust and dark soot in organic patches (redo if it looks stamped or ruler-straight). Original paint still dominates. Broader dull areas. |
-| **Skeleton** (from Heavy) | Burnt-out wreck, still recognizable. Blow off or slump a main moving part (turret, hood, cab). Cut a real hole in the deck or engine bay. Cave in a big body section. Open hatches. Delete more wheels and fenders, but keep the silhouette. | Darken and desaturate everything (char), keep rust and soot, no fresh-paint read. Dirtier, even dullness. |
+| **Damaged** (from Pristine) | No subdivision. Shallow dents, small bent panels, one smashed or missing light. Still driveable. | Keep the camo. Short tan scratch ticks and dark impact specks, scattered (not stripes or a grid). Light dirt. Roughness raised only on the chips. |
+| **Heavily** (from Damaged) | Subdivide only large panels. Real dents, bent metal, cuts, scorch craters readable from the RTS camera. May delete 1–2 wheels or running gear (put a couple back if a whole side goes missing). Looks immobilized. | Keep the scratches. Add blotchy orange rust and dark soot in organic patches (redo if it looks stamped or ruler-straight). Original paint still dominates. Broader dull areas. |
+| **Wreck** (from Heavily) | Burnt-out wreck, still recognizable. Blow off or slump a main moving part (turret, hood, cab). Cut a real hole in the deck or engine bay. Cave in a big body section. Open hatches. Delete more wheels and fenders, but keep the silhouette. | Darken and desaturate everything (char), keep rust and soot, no fresh-paint read. Dirtier, even dullness. |
 
 Export **one FBX per state**, same pivots, and texture paths relative (`//Textures/...`).
 
@@ -53,7 +54,7 @@ Export **one FBX per state**, same pivots, and texture paths relative (`//Textur
   Don't use the actor scale.
 - **Measure, then confirm by eye:** mesh bounds × component scale. The user judges the final size in PIE next to the dozer.
 - After changing Blueprint defaults: compile, save (check the file time), then check a **newly spawned** unit. Units placed in a map keep their own old component values.
-- Only the Sherman's BrandNew meshes matter; its damage-state meshes will be deleted and remade.
+- Only the Sherman's BrandNew (Pristine) meshes matter; its damage-state meshes will be deleted and remade.
 - Infantry may later get a small readability boost (×1.1–1.2); decide that with real infantry gameplay.
 - **Future unit types** (ships, submarines, aircraft, large "Overlord"-type units): use the same method.
   1. Pick the Zero Hour class it plays.
@@ -66,4 +67,4 @@ Export **one FBX per state**, same pivots, and texture paths relative (`//Textur
 
 ## Open questions (resolve with the user, then record here)
 - Blender folder convention for units (likely `<Repo>\SourceArt\Factions\<Faction>\Units\Vehicles\<Name>\`, `.blend` + `Textures\` only, like buildings). Note: the D7's old segmented `.blend` was in a Desktop `Draft` folder that the user dropped on 2026-12-16, so D7 Blender work would start again from Tripo.
-- Mesh/Blueprint naming for the states (e.g. `SM_<Name>_New/_Light/_Heavy/_Wreck`).
+- Vehicle base/short names (the `<Short>` code, e.g. for the Sherman) and the rest of the unit naming. The state suffixes are settled (§2: none / `_Damaged` / `_Heavily` / `_Wreck`).
