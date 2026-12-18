@@ -68,7 +68,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
   - `GE_<B>_Defaults` – attribute defaults (copy of the Command Center's)
   - `T_<B>_Thumbnail` – icon for the ability, the building and the site
   - `Meshes/` – imported static meshes, `SM_<B>_Placeholder`, material instances, textures
-- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USWarFactory`; added 2026-12-18: `USPowerPlant`, `USTacticalWarfareCenter`, `USInfantryBunker`, `USM1AntiTank`, `USM45Maxson`). Short codes: `USCC`, `USSD`, `USBK`, `USWF`, `USPP`, `USTWC`, `USIB`, `USAT`, `USAA` (roster in the `building-pipeline` skill). The Command Center's meshes lost their import numbers (`SM_USCC_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USCC`, `USSD`), so a Russian Command Center (`RUCC`) never clashes with ours.
+- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USArmorFactory`; added 2026-12-18: `USPowerPlant`, `USTacticalWarfareCenter`, `USInfantryBunker`, `USM1AntiTank`, `USM45Maxson`). Short codes: `USCC`, `USSD`, `USBK`, `USARF`, `USPP`, `USTWC`, `USIB`, `USAT`, `USAA` (roster in the `building-pipeline` skill). The Command Center's meshes lost their import numbers (`SM_USCC_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USCC`, `USSD`), so a Russian Command Center (`RUCC`) never clashes with ours.
 
 ## 0.2 Naming
 **One name everywhere (rule since 2026-12-16).** A thing has the same name in every place it exists: the Blender object, its mesh data, its material, its image, the texture file on disk, the FBX and the Unreal asset. The faction is always part of it (`<Short>` = `USSD`, never `SD`), so no two factions can ever clash. This applies to every `.blend` from the start, not as a clean-up at the end. The project goal is one unique pattern for every asset type (buildings, infantry, tanks, air units, ships, subs); today it is written down for buildings and scenery kits only.
@@ -291,13 +291,13 @@ Our existing units are the references (1 Unreal unit = 1 cm):
 - New units: size by class from this table, then confirm by eye in PIE next to the dozer.
 - Infantry may later get a small readability boost (×1.1–1.2); decide that with real infantry gameplay.
 - **Buildings are sized around the units, Zero Hour style.** **The US Command Center is the approved reference building:** ≈ 7.8 × 7.4 × 7.5 m, about 2.3 dozer lengths wide. The user approved it as is with the new camera, so it needs no rework.
-  - Main buildings (Command Center, War Factory, Barracks…): footprint ≈ 2–2.5 dozer lengths (≈ 7–8.5 m). Height up to about the Command Center's.
+  - Main buildings (Command Center, Armor Factory, Barracks…): footprint ≈ 2–2.5 dozer lengths (≈ 7–8.5 m). Height up to about the Command Center's.
   - Smaller buildings (power plant, defenses): scale down from the Command Center by eye, by their role.
   - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, with a 3.3 × 2.7 m garage door (the D7 fits through with a small gap, so a supply truck will too). Exported first at ≈ 8 × 7 × 3.2 m (inside the footprint range above), it looked far too small next to the CC, because it is low and flat. The user scaled it by eye to 1.4 (X/Y) × 1.6 (Z). **Footprint numbers alone don't predict how big a building reads from the RTS camera: low buildings need more footprint. Always do the size approval (§2.1a).**
   - If a building looks too big from the RTS camera, check the camera view first; that, not the building's size, was the cause on 2026-12-11.
 - **Doors fit the largest unit the building produces, and nothing more:**
   - Command Center: produces only the D7 dozer (≈ 2.1 m tall in game), so ≈ 3.1 m is enough.
-  - War Factory: produces tanks, so size its doors for the biggest tank it builds (a heavy tank at ≈ 4 m long is ≈ 2.3 m tall in game): ≈ 3–3.2 m.
+  - Armor Factory: produces tanks, so size its doors for the biggest tank it builds (a heavy tank at ≈ 4 m long is ≈ 2.3 m tall in game): ≈ 3–3.2 m.
   - Each building is sized on its own.
 - **Export at that final size**, so the building comes into Unreal at **scale 1.0 with every scale = 1** and the Blueprint needs no resizing.
 - **The camera is tuned to match** (`BP_RTSCameraPawn`, approved 2026-12-11):

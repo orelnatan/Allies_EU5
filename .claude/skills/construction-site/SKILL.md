@@ -147,7 +147,7 @@ Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` 
 No scenery child per building: everything is in `BP_Construction_<B>` → Class Defaults → Scenery → `SceneryLayout`. Start from the Command Center values (all on, sizes above) and change only what the building needs:
 | Building type | Suggested layout |
 |---|---|
-| Big base building (Command Center, War Factory, Barracks, Tactical Warfare Center) | everything on, `PropAmount 1` |
+| Big base building (Command Center, Armor Factory, Barracks, Tactical Warfare Center) | everything on, `PropAmount 1` |
 | Medium (Power Plant) | everything on, `PropAmount 0.7`; check the crane isn't taller than the building looks |
 | Small / military (bunker, pillbox, gun pit; US Infantry Bunker, M1 Anti-Tank, M45 Maxson) | `bCrane` off, `bScaffold` off, `PropAmount 0.4`, only `bSandbags` + `bPlanks` |
 | Supply / depot | `bCrates` + `bBarrels` + `bPlanks`, `PropAmount 0.8` |
@@ -195,5 +195,5 @@ No scenery child per building: everything is in `BP_Construction_<B>` → Class 
 - **Phase 3c:** tune the Command Center's look (settings only) — largely covered by the 3b proportion work; only if the user asks.
 - **Refactor (done 2026-12-09, after the 3b push):** `UpdateAnimation` (was 129 nodes) split into `UpdateSink` / `UpdateRise` / `UpdateCraneMotion` / `StopTickWhenIdle`, `BuildScaffold` (was 115 nodes) into `BuildScaffoldPoles` / `BuildScaffoldPlanks`; formulas copied 1:1. `ApplyKit` added to the construction script.
 - **Per-building layout + variety (done 2026-12-11, "Option B"):** `S_SceneryLayout` on each site, `ApplyLayout`, stateless seeded variety, on/off switches, `BuildProps` via `PlaceSpot`, crane side. Tested by the user in PIE (two Command Centers differ, bunker-like test).
-- **Phase 4:** roll out to Barracks, Supply Center, War Factory with the recipe above (each needs its building + work area first). Sites and scenery come with the recipe.
+- **Phase 4:** roll out to Barracks, Supply Depot, Armor Factory with the recipe above (each needs its building + work area first). Sites and scenery come with the recipe.
 - Later: multiplayer test (clients: site at placement, rise, %, ghost hiding, scenery on every client and per-player fog), polish.

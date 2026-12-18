@@ -1,6 +1,6 @@
 ---
 name: building-pipeline
-description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules and names (Pristine → Damaged → Heavily → Rubble, made in Blender, never in Tripo; folders and shared damage assets), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, the USA building roster and short codes, or when fixing or re-exporting an existing one (Command Center, Supply Depot, Barracks, War Factory, Power Plant, Tactical Warfare Center, Infantry Bunker, M1 Anti-Tank, M45 Maxson, …).
+description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules and names (Pristine → Damaged → Heavily → Rubble, made in Blender, never in Tripo; folders and shared damage assets), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, the USA building roster and short codes, or when fixing or re-exporting an existing one (Command Center, Supply Depot, Barracks, Armor Factory, Power Plant, Tactical Warfare Center, Infantry Bunker, M1 Anti-Tank, M45 Maxson, …).
 ---
 
 # Building pipeline (Blender → Unreal)
@@ -51,13 +51,13 @@ Short codes agreed 2026-12-18 (faction + building letters, doc §0.2). Size clas
 | `USCommandCenter` | `USCC` | HQ, builds dozers (Command Center) | big | done (full flow + site) |
 | `USSupplyDepot` | `USSD` | supply drop-off (Supply Center) | big, low | done (full flow + site); door/crane anims parked |
 | `USBarracks` | `USBK` | trains infantry (Barracks) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
-| `USWarFactory` | `USWF` | builds vehicles/tanks; door ≈ 3–3.2 m (War Factory) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USArmorFactory` | `USARF` | builds vehicles/tanks; door ≈ 3–3.2 m (War Factory; renamed from `USWarFactory` 2026-12-18 to avoid the C&C name) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USPowerPlant` | `USPP` | base power (Cold Fusion Reactor) | medium | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USTacticalWarfareCenter` | `USTWC` | late-game battle plans / upgrades (Strategy Center) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USInfantryBunker` | `USIB` | garrisonable infantry defense (bunker) | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USM1AntiTank` | `USAT` | anti-tank defense, M1 57 mm gun emplacement | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USM45Maxson` | `USAA` | anti-air defense, M45 quad .50 cal mount (Patriot) | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
-- **D7 build menu order (the user's Zero Hour-style order, 2026-12-18):** `DefaultAbilities` slots 0–8 = Power Plant, Supply Depot, Barracks, Infantry Bunker, M1 Anti-Tank, M45 Maxson, War Factory, Tactical Warfare Center, Command Center (slots 9–13 None). Keep this order when a building's GA changes; a new building is placed where the user says.
+- **D7 build menu order (the user's Zero Hour-style order, 2026-12-18):** `DefaultAbilities` slots 0–8 = Power Plant, Supply Depot, Barracks, Infantry Bunker, M1 Anti-Tank, M45 Maxson, Armor Factory, Tactical Warfare Center, Command Center (slots 9–13 None). Keep this order when a building's GA changes; a new building is placed where the user says.
 - **Button-only GA** (all buildings not yet through the pipeline): `GA_Build_<B>` with parent `/Script/RTSUnitTemplate.GameplayAbilityBase`, only `AbilityIcon` = `T_<B>_Thumbnail`, an EventGraph comment saying so. The D7 shows the thumbnail; clicking does nothing. In the pipeline, re-parent it to `BP_BuildBuildingBase_C` (`BlueprintTools.set_parent`) and fill it in (doc §6.7 step 6); its D7 slot stays.
 - The defense codes name the **role** (`USAT`, `USAA`), not the weapon model, so `SM_USAT_Body` reads clearly. Base names keep the weapon (`BP_USM1AntiTank`).
 - Tripo names its textures generically (`industrial_factory_3d_model_basecolor.jpg` is the Barracks, `artillery_bunker_…` the M1 AT, `military_turret_…` the M45). Rename them on copy into `Textures\` (doc §4.1); never trust the Tripo name for which building it is.
@@ -87,7 +87,7 @@ Short codes agreed 2026-12-18 (faction + building letters, doc §0.2). Size clas
   - Main buildings: about 2–2.5 dozer lengths wide (≈ 7–8.5 m), up to about the Command Center's height.
   - Smaller buildings: scale down from it by eye, by their role.
   - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, door ≈ 3.3 × 2.7 m (the D7 fits with a small gap). Low buildings need a bigger footprint than the range above to read right; the eye test (routine 3a) decides.
-- Doors fit the largest unit the building produces (Command Center: the D7 dozer only; War Factory: its biggest tank, ≈ 3–3.2 m door).
+- Doors fit the largest unit the building produces (Command Center: the D7 dozer only; Armor Factory: its biggest tank, ≈ 3–3.2 m door).
 - Details and the camera that goes with it: doc §2.1 "Scale standard".
 - If a building "looks too big", check the camera first: on 2026-12-11 the old FOV 90° camera was the cause, not the building.
 
