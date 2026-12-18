@@ -30,7 +30,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 5. Collision: ground-level boxes, or convex hulls for skewed Tripo footprints (§3.2 Case C); door lane only as deep as the unit needs.
 6. Sockets (§3.3) — sockets for parts (e.g. `SOCKET_CableTop`) go on the part.
 6a. **Names check** (§0.2, "one name everywhere"): run `.claude\skills\building-pipeline\check_names.py -- <Short>` headless on the `.blend`. It must print `NAMES OK` before any export.
-7. Export `SM_<B>.fbx` + the merged `SM_<B>_Placeholder.fbx` (§4, §6.7), backups first.
+7. Export `SM_<B>.fbx` + the merged `SM_<B>_Placeholder.fbx` into `<B>\Export\` (§4, §6.7), backups first.
 
 **Unreal (all via MCP)**
 8. Import + fix-ups: names, missing Metallic map, socket roll, placeholder material (§5).
@@ -56,9 +56,9 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 - **Blender / source side (in the repo since 2026-12-16):** `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\`
   - `<BuildingName>.blend` – the working file, **the master copy of the building** (damage versions and every later fix start here). It also holds a hidden copy of the original Tripo model and the merged placeholder.
   - `Textures\` – **every** texture the `.blend` uses (original + newly generated), linked with relative paths.
-  - Only these two are kept and committed. `.blend` goes through Git LFS; commit it at milestones (building done, damage version done), not after every save, because LFS keeps every pushed version.
-  - **Temporary, deleted after the Unreal check** (git ignores them): `SM_<BuildingName>.fbx`, `SM_<B>_Placeholder.fbx`, `SM_<BuildingName>_backup_<what>.fbx` (a copy of the previous export, made before every re-export), `.blend1`.
-  - The original Tripo download (`Origin\`) isn't kept: Tripo can give it again, and the `.blend` has a copy.
+  - `Origin\` – the original Tripo download as it came (`tripo_convert_<id>.fbx` + its `.fbm\` texture folder). **Committed as a backup (since 2026-12-18)**, so the exact source model is never lost, even if Tripo changes or removes it. Never edit it; copy its textures into `Textures\` with the right names (§4.1). Once the `.blend` is done the user may delete the folder (LFS keeps the committed copy in history).
+  - `.blend`, `Textures\` and `Origin\` are committed. `.blend` goes through Git LFS; commit it at milestones (building done, damage version done), not after every save, because LFS keeps every pushed version.
+  - `Export\` – **temporary, deleted after the Unreal check**. Git ignores only `SourceArt/**/Export/`; FBX files anywhere else in `SourceArt` are no longer ignored (since 2026-12-18), so **every export goes here**: `SM_<BuildingName>.fbx`, `SM_<B>_Placeholder.fbx`, `SM_<B>_SizeTest.fbx`, `SM_<BuildingName>_backup_<what>.fbx` (a copy of the previous export, made before every re-export). `.blend1` files are ignored too.
   - `SourceArt` is outside `Content`, so Unreal never sees it.
 - **Unreal side:** `/Game/Factions/<Faction>/Buildings/<B>/` (`<B>` = PascalCase name, e.g. `USSupplyDepot`, see §0.2). The full set, made by the AI via MCP (§6.4, §6.7):
   - `BP_<B>` – the building Blueprint (child of `/Game/Bases/BP_BuildingBase`)
@@ -68,7 +68,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
   - `GE_<B>_Defaults` – attribute defaults (copy of the Command Center's)
   - `T_<B>_Thumbnail` – icon for the ability, the building and the site
   - `Meshes/` – imported static meshes, `SM_<B>_Placeholder`, material instances, textures
-- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USWarFactory`). The Command Center's meshes lost their import numbers (`SM_USCC_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USCC`, `USSD`), so a Russian Command Center (`RUCC`) never clashes with ours.
+- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USWarFactory`; added 2026-12-18: `USPowerPlant`, `USTacticalWarfareCenter`, `USInfantryBunker`, `USM1AntiTank`, `USM45Maxson`). Short codes: `USCC`, `USSD`, `USBK`, `USWF`, `USPP`, `USTWC`, `USIB`, `USAT`, `USAA` (roster in the `building-pipeline` skill). The Command Center's meshes lost their import numbers (`SM_USCC_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USCC`, `USSD`), so a Russian Command Center (`RUCC`) never clashes with ours.
 
 ## 0.2 Naming
 **One name everywhere (rule since 2026-12-16).** A thing has the same name in every place it exists: the Blender object, its mesh data, its material, its image, the texture file on disk, the FBX and the Unreal asset. The faction is always part of it (`<Short>` = `USSD`, never `SD`), so no two factions can ever clash. This applies to every `.blend` from the start, not as a clean-up at the end. The project goal is one unique pattern for every asset type (buildings, infantry, tanks, air units, ships, subs); today it is written down for buildings and scenery kits only.
@@ -316,7 +316,7 @@ Our existing units are the references (1 Unreal unit = 1 cm):
 
 ## 2.1a Size approval by eye in Unreal (before pivots, collision and sockets) ⚠ added 2026-12-15
 **Why:** a size picked as a number in Blender can't be judged; only the user's eye at the game camera next to the real units and the CC decides. Skipping this cost a full rescale, re-export and Blueprint rework on the Supply Depot.
-1. After cleanup and the first scale (§2.1 steps 1–5), export **only the merged placeholder** (one mesh, one material slot) as `SM_<B>_SizeTest.fbx`.
+1. After cleanup and the first scale (§2.1 steps 1–5), export **only the merged placeholder** (one mesh, one material slot) as `<B>\Export\SM_<B>_SizeTest.fbx`.
 2. Import it via MCP into a temporary folder `/Game/_SizeTest/` (no materials needed).
 3. Place it in the level with `SceneTools.add_to_scene_from_asset` (`snap_to_ground`) next to the Command Center and a D7 dozer, rotated like the real building (BodyYaw +90).
 4. The user scales the actor by eye in the viewport and in PIE at the game camera (X/Y and Z may differ). For a building with a door, check that the largest unit it produces fits.
@@ -490,7 +490,7 @@ Export a second FBX, `SM_<B>_Placeholder.fbx`: the body + all parts joined into 
    - `colors_type='LINEAR'`, `prioritize_active_color=True` (keeps vertex colors such as `FlagMask`)
    - `path_mode='RELATIVE'`, `embed_textures=False`
    - `add_leaf_bones=False`, `bake_anim=False`, `use_custom_props=False`
-   - Output: `<BuildingName>\SM_<BuildingName>.fbx`
+   - Output: `<BuildingName>\Export\SM_<BuildingName>.fbx` (never next to the `.blend`: only `Export\` is git-ignored)
 
 ## 4.3 Verify the export
 - Read the FBX bytes:
@@ -689,6 +689,7 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 **6. Build ability** `GA_Build_<B>`: parent **`/Game/Bases/BP_BuildBuildingBase_C`** (if it was made with another parent, `BlueprintTools.set_parent` fixes it). Set `WorkAreaClass` = `BP_WorkArea_<B>_C`, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `AbilityIcon` = `T_<B>_Thumbnail`.
 
 **7. The dozer offers it:** add `GA_Build_<B>_C` to the D7's CDO `DefaultAbilities` (`BP_Caterpillar_D7_Dozer`; the array has fixed slots, so fill the first `None`). Compile and save the dozer.
+- Since 2026-12-18 every USA building already has a **button-only `GA_Build_<B>`** (parent `GameplayAbilityBase`, icon only) in the D7 list, in the user's Zero Hour order (roster in the `building-pipeline` skill). For those, steps 6–7 = re-parent that GA to `BP_BuildBuildingBase_C` with `BlueprintTools.set_parent`, set its classes, update its EventGraph comment; the D7 slot and order stay as they are.
 
 **8. User play-test:** select the D7 → the new button → drag the ghost, rotate, place → 0 % site with scenery → dozer builds → finished building sits exactly on the ghost's spot, door/parts in place, units path around it, the biggest unit fits through the door.
 - **Hand-off test (the swap at 100 %):** open the console (`~`) at ~90 % and type `slomo 0.1`, watch the swap, then `slomo 1`. It must be seamless: no blink (that was a template gap, fixed in the plugin 2026-12-16, see the `construction-site` skill) and no jump (= the ghost formula above is stale). Test once unrotated and once rotated.

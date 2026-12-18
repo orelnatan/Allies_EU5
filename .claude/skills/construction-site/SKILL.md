@@ -147,8 +147,9 @@ Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` 
 No scenery child per building: everything is in `BP_Construction_<B>` → Class Defaults → Scenery → `SceneryLayout`. Start from the Command Center values (all on, sizes above) and change only what the building needs:
 | Building type | Suggested layout |
 |---|---|
-| Big base building (Command Center, War Factory) | everything on, `PropAmount 1` |
-| Small / military (bunker, pillbox, gun pit) | `bCrane` off, `bScaffold` off, `PropAmount 0.4`, only `bSandbags` + `bPlanks` |
+| Big base building (Command Center, War Factory, Barracks, Tactical Warfare Center) | everything on, `PropAmount 1` |
+| Medium (Power Plant) | everything on, `PropAmount 0.7`; check the crane isn't taller than the building looks |
+| Small / military (bunker, pillbox, gun pit; US Infantry Bunker, M1 Anti-Tank, M45 Maxson) | `bCrane` off, `bScaffold` off, `PropAmount 0.4`, only `bSandbags` + `bPlanks` |
 | Supply / depot | `bCrates` + `bBarrels` + `bPlanks`, `PropAmount 0.8` |
 | Long or low building | `ScaffoldHeightFactor` lower, `CraneHeightFactor` up if the crane looks short |
 - `CraneSide 1/2` forces the crane to the +Y / −Y back corner (e.g. if a building has a tall part on one side); 0 = random per site.

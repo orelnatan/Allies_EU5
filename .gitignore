@@ -43,5 +43,4 @@ __pycache__/
 *.blend1
 *.blend2
 # Temporary FBX exports next to the Blender sources (re-export from the .blend)
-SourceArt/**/*.fbx
 SourceArt/**/Export/

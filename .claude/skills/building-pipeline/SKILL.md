@@ -1,6 +1,6 @@
 ---
 name: building-pipeline
-description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules and names (Pristine → Damaged → Heavily → Rubble, made in Blender, never in Tripo; folders and shared damage assets), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, or when fixing or re-exporting an existing one (Command Center, Barracks, Supply Center, War Factory, …).
+description: Turning a building 3D model into a working RTS building — the locked TripoAI generation recipe and texture/triangle budget (4K PBR, 200K, Triangle; Max Texture Size 2048 in Unreal; never decimate), damage-state rules and names (Pristine → Damaged → Heavily → Rubble, made in Blender, never in Tripo; folders and shared damage assets), Blender segmentation, pivots, scale, collision (UCX) and sockets, FBX export, Unreal import, PBR materials, ISM-mode Blueprint, Nanite, verification, and door/part animation. Use for any new building, generating a building in Tripo, questions about building textures/triangles/VRAM/Nanite cost, building damage states, the USA building roster and short codes, or when fixing or re-exporting an existing one (Command Center, Supply Depot, Barracks, War Factory, Power Plant, Tactical Warfare Center, Infantry Bunker, M1 Anti-Tank, M45 Maxson, …).
 ---
 
 # Building pipeline (Blender → Unreal)
@@ -44,8 +44,29 @@ description: Turning a building 3D model into a working RTS building — the loc
    It needs the work area's merged placeholder mesh (`SM_<B>_Placeholder` in the building's `Meshes/` folder, never `_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** export the placeholder as one merged mesh whose pivot and placement match the finished building.
    - ⚠ **Ghost position rule (doc §6.7 step 4):** `BP_WorkArea_<B>.Mesh` location = `(L.y, −L.x, 0)` with `L` = the body ISM location in `BP_<B>`. **Whenever the body ISM moves (by us or by the user in the editor), set this again in the same step.** A stale value shows nothing wrong until 100 %, when the building jumps away from the site (SD 2026-12-16: 1.25 m). Audit = read both locations and compare; test = `slomo 0.1` at ~90 % in PIE.
 
+## USA building roster (2026-12-18)
+Short codes agreed 2026-12-18 (faction + building letters, doc §0.2). Size class drives the scale guide (doc §2.1) and the site layout (`construction-site` skill).
+| Building | Short | Role (Zero Hour counterpart) | Size class | Status 2026-12-18 |
+|---|---|---|---|---|
+| `USCommandCenter` | `USCC` | HQ, builds dozers (Command Center) | big | done (full flow + site) |
+| `USSupplyDepot` | `USSD` | supply drop-off (Supply Center) | big, low | done (full flow + site); door/crane anims parked |
+| `USBarracks` | `USBK` | trains infantry (Barracks) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USWarFactory` | `USWF` | builds vehicles/tanks; door ≈ 3–3.2 m (War Factory) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USPowerPlant` | `USPP` | base power (Cold Fusion Reactor) | medium | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USTacticalWarfareCenter` | `USTWC` | late-game battle plans / upgrades (Strategy Center) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USInfantryBunker` | `USIB` | garrisonable infantry defense (bunker) | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USM1AntiTank` | `USAT` | anti-tank defense, M1 57 mm gun emplacement | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USM45Maxson` | `USAA` | anti-air defense, M45 quad .50 cal mount (Patriot) | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
+- **D7 build menu order (the user's Zero Hour-style order, 2026-12-18):** `DefaultAbilities` slots 0–8 = Power Plant, Supply Depot, Barracks, Infantry Bunker, M1 Anti-Tank, M45 Maxson, War Factory, Tactical Warfare Center, Command Center (slots 9–13 None). Keep this order when a building's GA changes; a new building is placed where the user says.
+- **Button-only GA** (all buildings not yet through the pipeline): `GA_Build_<B>` with parent `/Script/RTSUnitTemplate.GameplayAbilityBase`, only `AbilityIcon` = `T_<B>_Thumbnail`, an EventGraph comment saying so. The D7 shows the thumbnail; clicking does nothing. In the pipeline, re-parent it to `BP_BuildBuildingBase_C` (`BlueprintTools.set_parent`) and fill it in (doc §6.7 step 6); its D7 slot stays.
+- The defense codes name the **role** (`USAT`, `USAA`), not the weapon model, so `SM_USAT_Body` reads clearly. Base names keep the weapon (`BP_USM1AntiTank`).
+- Tripo names its textures generically (`industrial_factory_3d_model_basecolor.jpg` is the Barracks, `artillery_bunker_…` the M1 AT, `military_turret_…` the M45). Rename them on copy into `Textures\` (doc §4.1); never trust the Tripo name for which building it is.
+- Defenses (bunker, AT, AA) will need turret/weapon parts and garrison logic later: ask the user about moving parts (Routine step 1) before cutting them.
+
 ## Paths
-- Blender side (in the repo since 2026-12-16): `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\` with only the `.blend` and `Textures\` (doc §0.1). FBX exports are temporary: export, import, check, delete.
+- Blender side (in the repo since 2026-12-16): `<Repo>\SourceArt\Factions\<Faction>\Buildings\<BuildingName>\` with the `.blend`, `Textures\` and `Origin\` (doc §0.1).
+  - `Origin\` = the untouched Tripo download (`tripo_convert_<id>.fbx` + `.fbm\` textures), **committed as a backup since 2026-12-18** (the user removed `SourceArt/**/*.fbx` from `.gitignore`). Never edit it; the user may delete it once the `.blend` is done.
+  - **FBX exports go into `<BuildingName>\Export\` only** (the one git-ignored place; an FBX next to the `.blend` would now show up for commit). Temporary: export, import, check, delete.
   Today: `USCommandCenter\USCommandCenter.blend` and `USSupplyDepot\USSupplyDepot.blend` (folders and files renamed 2026-12-16 to match the Unreal names).
   Since 2026-12-16 every name inside both `.blend` files (objects, mesh data, UCX boxes, materials, images, texture files) uses the faction short name `USCC` / `USSD` (doc §0.2); the CC ghost object is `SM_USCommandCenter_Placeholder` (+ `UCX_SM_USCommandCenter_Placeholder_01..03`). Both pass `check_names.py`.
 - **One name everywhere (doc §0.2).** Name things correctly in Blender from the first cut. Never plan to "fix names in Unreal after import": the `.blend`, the texture files and Unreal must use identical names, always with the faction short code (`USSD`, never `SD`). Before every export run the checker that lives next to this skill:
