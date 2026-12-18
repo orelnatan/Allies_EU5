@@ -1,6 +1,6 @@
 # Allies – building .blend name check (read-only; changes nothing).
 # Rule (doc §0.2): one name everywhere. Every object, mesh, material, image and texture
-# file carries the building's faction short code (USCC, USSD, later RUCC, GECC ...).
+# file carries the building's faction short code (USBHQ, USSD, later RUBHQ, GEBHQ ...).
 #
 # Run headless, Blender closed or the file not open:
 #   "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <B>.blend --python check_names.py -- <Short>
@@ -14,8 +14,8 @@ if not short:
     print('NAMES BAD pass the short code after --, e.g. -- USSD'); raise SystemExit
 
 ok_obj = [
-    rf'^SM_{short}_[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$',            # body + parts: SM_USSD_Body, SM_USCC_Door_L,
-                                                                  # damage states: SM_USCC_Body_Damaged / _Heavily
+    rf'^SM_{short}_[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$',            # body + parts: SM_USSD_Body, SM_USBHQ_Door_L,
+                                                                  # damage states: SM_USBHQ_Body_Damaged / _Heavily
     rf'^UCX_SM_{short}_[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*_\d\d$',   # collision of a part
     rf'^SM_{B}_(Placeholder|Rubble)$',                            # merged work-area mesh, merged rubble (doc §0.5)
     rf'^UCX_SM_{B}_(Placeholder|Rubble)_\d\d$',

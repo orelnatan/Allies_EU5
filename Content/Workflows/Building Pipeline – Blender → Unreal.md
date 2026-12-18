@@ -20,7 +20,7 @@
 > **Ask the user before starting each building:** which parts move and how, whether the building has doors that let units in/out (and which unit is the biggest to pass), whether it has a flag/cloth, and which construction scenery suits it (crane or not, prop types).
 
 ## Fast path: one building, start to finish (checklist)
-Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot (2026-12-15, one long session). Tick these in order; each line points to the details.
+Learned on the US Base Headquarters (2026-12-04 → 12-13) and the US Supply Depot (2026-12-15, one long session). Tick these in order; each line points to the details.
 
 **Blender**
 1. Gate check: Tripo recipe, 4 PBR maps at 4K, ~200K tris, texture paths relative (§1.1, §4.1).
@@ -65,10 +65,10 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
   - `BP_WorkArea_<B>` (child of `BP_WorkAreaBase`) – placement ghost + build settings
   - `BP_Construction_<B>` (child of `BP_ConstructionUnitBase`) – the construction site
   - `GA_Build_<B>` (child of `BP_BuildBuildingBase`) – the dozer's build ability
-  - `GE_<B>_Defaults` – attribute defaults (copy of the Command Center's)
+  - `GE_<B>_Defaults` – attribute defaults (copy of the Base Headquarters's)
   - `T_<B>_Thumbnail` – icon for the ability, the building and the site
   - `Meshes/` – imported static meshes, `SM_<B>_Placeholder`, material instances, textures
-- All USA buildings use this naming since 2026-12-16 (`USCommandCenter`, `USSupplyDepot`, `USBarracks`, `USArmorFactory`; added 2026-12-18: `USPowerPlant`, `USTacticalWarfareCenter`, `USInfantryBunker`, `USM1AntiTank`, `USM45Maxson`). Short codes: `USCC`, `USSD`, `USBK`, `USARF`, `USPP`, `USTWC`, `USIB`, `USAT`, `USAA` (roster in the `building-pipeline` skill). The Command Center's meshes lost their import numbers (`SM_USCC_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USCC`, `USSD`), so a Russian Command Center (`RUCC`) never clashes with ours.
+- All USA buildings use this naming since 2026-12-16 (`USBaseHeadquarters`, `USSupplyDepot`, `USBarracks`, `USArmorFactory`; added 2026-12-18: `USPowerPlant`, `USTacticalWarfareCenter`, `USInfantryBunker`, `USM1AntiTank`, `USM45Maxson`). Short codes: `USBHQ`, `USSD`, `USBK`, `USARF`, `USPP`, `USTWC`, `USIB`, `USAT`, `USAA` (roster in the `building-pipeline` skill). The Base Headquarters's meshes lost their import numbers (`SM_USBHQ_Body`, not `SM_CC_Body_001`). Since 2026-12-16 the short name carries the faction (`USBHQ`, `USSD`), so a Russian Base Headquarters (`RUBHQ`) never clashes with ours.
 
 ## 0.2 Naming
 **One name everywhere (rule since 2026-12-16).** A thing has the same name in every place it exists: the Blender object, its mesh data, its material, its image, the texture file on disk, the FBX and the Unreal asset. The faction is always part of it (`<Short>` = `USSD`, never `SD`), so no two factions can ever clash. This applies to every `.blend` from the start, not as a clean-up at the end. The project goal is one unique pattern for every asset type (buildings, infantry, tanks, air units, ships, subs); today it is written down for buildings and scenery kits only.
@@ -87,7 +87,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 | Textures (Blender image **and** file on disk) | `T_<Short>_<Name>_<Map>`; file `//Textures/T_<Short>_<Name>_<Map>.<ext>` (relative path) | `T_XX_Main_BaseColor` / `Textures\T_XX_Main_BaseColor.jpg` |
 | BP ISM components | `ISM_<Part>` | `ISM_Door_L` |
 | Asset base name (since 2026-12-15) | PascalCase, faction prefix, no underscores; `_` only separates parts | `USSupplyDepot` → `BP_USSupplyDepot`, `GA_Build_USSupplyDepot`, `GE_USSupplyDepot_Defaults`, `T_USSupplyDepot_Thumbnail` |
-| Short name (mesh/material/texture prefix, since 2026-12-16) | faction code + 2–3 letters of the building, **always with the faction** so names never clash between factions | `USCC`, `USSD` → `SM_USSD_Body`, `M_USSD_Main`, `T_USCC_Main_BaseColor`; later `RUCC`, `GECC`, `JPCC`, `GBCC` |
+| Short name (mesh/material/texture prefix, since 2026-12-16) | faction code + 2–3 letters of the building, **always with the faction** so names never clash between factions | `USBHQ`, `USSD` → `SM_USSD_Body`, `M_USSD_Main`, `T_USBHQ_Main_BaseColor`; later `RUBHQ`, `GEBHQ`, `JPBHQ`, `GBBHQ` |
 | Unit type tag | `Unit.Type.Building.<B>` (in `Config/Tags/Allies.ini`) | `Unit.Type.Building.USSupplyDepot` |
 
 ## 0.3 Axis facts (memorize)
@@ -97,7 +97,7 @@ Learned on the US Command Center (2026-12-04 → 12-13) and the US Supply Depot 
 - The RTS camera default is `SpringArmRotator = (-50, 0, 0)` → camera looks toward **+X**. To make the building's front face the camera, rotate the body **yaw +90°** in the Blueprint (front +Y → −X). Check `CameraBase.h` if this ever changes.
 
 ## 0.4 Building standard: Tripo recipe and budget (locked 2026-12-13, proven by tests)
-Design target: 8 armies, 5 factions, 15–17 unique buildings per faction (~85 in total), 20–25 active buildings per army. The standard below was proven on the US Command Center (2026-12-13). Use it unchanged for every building, so no segmentation or damage work is ever done twice.
+Design target: 8 armies, 5 factions, 15–17 unique buildings per faction (~85 in total), 20–25 active buildings per army. The standard below was proven on the US Base Headquarters (2026-12-13). Use it unchanged for every building, so no segmentation or damage work is ever done twice.
 
 ### Tripo generation recipe (the same for every building)
 | Setting | Value |
@@ -118,13 +118,13 @@ Design target: 8 armies, 5 factions, 15–17 unique buildings per faction (~85 i
 6. Tripo's quoted triangle count can differ from Blender's (a "73K" export measured 83.8K). Trust the Blender count.
 7. Collision: simple UCX boxes (STEP 3).
 
-### Why: test results on the US Command Center (2026-12-13)
+### Why: test results on the US Base Headquarters (2026-12-13)
 | Test | Result |
 |---|---|
-| **2K vs 4K** (Max Texture Size 2048 vs 0, PIE, closest and default zoom) | No visible difference, even at closest zoom. Math: at our camera (FOV 40, arm 4000–7500) a 1440p screen shows ~88 px/m at closest zoom; 2K gives ~88 texels/m on the CC, so 2K already matches the screen 1:1. |
+| **2K vs 4K** (Max Texture Size 2048 vs 0, PIE, closest and default zoom) | No visible difference, even at closest zoom. Math: at our camera (FOV 40, arm 4000–7500) a 1440p screen shows ~88 px/m at closest zoom; 2K gives ~88 texels/m on the HQ, so 2K already matches the screen 1:1. |
 | **Decimation** (same file, copies side by side) | Planar / Limited Dissolve barely works on Tripo meshes (179K → 165K at 1°, 138K at 5°), because Tripo's walls are slightly noisy, not flat. Collapse to 100K / 70K kept the silhouette but stretched the texture, made the shading wavy and looked incomplete close up. Only the original looked right. |
-| **NaniteStats in PIE** (`NaniteStats` console command, Total row) | Whole frame, not just the CC: **~125K triangles at closest zoom, ~93K at max zoom-out.** Nanite draws by screen size, so the 200K in the file is never drawn in full, and the whole screen stays bounded by its pixels however many buildings exist. |
-| **Blender count of the CC** | 204.6K in total: body 179K, dish 10K, doors 10K, 4 wheels 4.6K, flag 1K. Unreal's `get_triangle_count` on a Nanite mesh returns only the **fallback** mesh (~39K for the CC), not the source. |
+| **NaniteStats in PIE** (`NaniteStats` console command, Total row) | Whole frame, not just the HQ: **~125K triangles at closest zoom, ~93K at max zoom-out.** Nanite draws by screen size, so the 200K in the file is never drawn in full, and the whole screen stays bounded by its pixels however many buildings exist. |
+| **Blender count of the HQ** | 204.6K in total: body 179K, dish 10K, doors 10K, 4 wheels 4.6K, flag 1K. Unreal's `get_triangle_count` on a Nanite mesh returns only the **fallback** mesh (~39K for the HQ), not the source. |
 
 ### What each budget costs
 | Who pays | Triangles (with Nanite) | Texture size | Number of buildings on the map |
@@ -137,12 +137,12 @@ Design target: 8 armies, 5 factions, 15–17 unique buildings per faction (~85 i
 ## 0.5 Damage states (Pristine / Damaged / Heavily / Rubble): fixed rules
 **Names (industry standard, agreed 2026-12-17):** Pristine → Damaged → Heavily → Rubble. Pristine, Damaged and Heavily are the living building, swapped at health thresholds. Rubble is what stays after it dies. Vehicles use the same names, with **Wreck** in place of Rubble.
 
-| State | Mesh names (US Command Center as the example) | Blender collection | Unreal folder |
+| State | Mesh names (US Base Headquarters as the example) | Blender collection | Unreal folder |
 |---|---|---|---|
-| Pristine | no suffix: `SM_USCC_Body`, `SM_USCC_Dish`, … (the normal meshes) | `USCC_Pristine` | `Meshes/` |
-| Damaged | `SM_USCC_Body_Damaged`, … (only parts that change) | `USCC_Damaged` | `Meshes/Damage/` |
-| Heavily | `SM_USCC_Body_Heavily`, `SM_USCC_Dish_Heavily`, … | `USCC_Heavily` | `Meshes/Damage/` |
-| Rubble | `SM_USCommandCenter_Rubble`: one merged mesh. It stands for the whole building, so it takes the full base name, like the placeholder | `USCC_Rubble` | `Meshes/Damage/` |
+| Pristine | no suffix: `SM_USBHQ_Body`, `SM_USBHQ_Dish`, … (the normal meshes) | `USBHQ_Pristine` | `Meshes/` |
+| Damaged | `SM_USBHQ_Body_Damaged`, … (only parts that change) | `USBHQ_Damaged` | `Meshes/Damage/` |
+| Heavily | `SM_USBHQ_Body_Heavily`, `SM_USBHQ_Dish_Heavily`, … | `USBHQ_Heavily` | `Meshes/Damage/` |
+| Rubble | `SM_USBaseHeadquarters_Rubble`: one merged mesh. It stands for the whole building, so it takes the full base name, like the placeholder | `USBHQ_Rubble` | `Meshes/Damage/` |
 
 - **One `.blend` holds every state**, like it holds the placeholder: one collection per state (table above). Each state is exported on its own.
 - Only parts that visibly change get a damaged mesh. Unchanged parts (doors, wheels, flag) are reused, hidden or knocked off by the Blueprint.
@@ -171,7 +171,7 @@ Health reaches 0 → Heavily becomes Rubble. Three layers: **effects** (always),
 4. Later, the Rubble slowly sinks away (stays ~2 min, then sinks over ~5–10 s; tune by eye; the scorch decal fades with it). Placing a new building on it makes it sink away quickly (~1–2 s) before the construction site takes the spot.
 
 **The collapse asset (`GC_<B>_Collapse`, in `Meshes/Damage/`):** made in **Unreal Fracture Mode**, with no Blender work. Hand-placed **planar cuts** split `SM_<Short>_Body_Heavily` along its real walls (about 6–10 pieces). The parts that are already separate (dish, doors, flag, wheels) are added as they are. Cut faces get `M_BuildingDamage_Cut`. Full base name, like Rubble, because it stands for the whole building.
-- **Risk:** Tripo meshes are often open shells, and cut faces on an open shell can come out wrong or missing. **Test Fracture Mode on the Command Center body before any damage work starts.** Blender fallback, only for a building whose cuts look bad: cut a *copy* of its finished Heavily body into the pieces. The four state meshes are never redone.
+- **Risk:** Tripo meshes are often open shells, and cut faces on an open shell can come out wrong or missing. **Test Fracture Mode on the Base Headquarters body before any damage work starts.** Blender fallback, only for a building whose cuts look bad: cut a *copy* of its finished Heavily body into the pieces. The four state meshes are never redone.
 
 **Fallback: sink instead of collapse.** The whole Heavily building (body plus every part, as one unit) sinks into the ground inside dust and smoke, then Rubble. Used when:
 - the building dies **off-screen or under fog of war** (no physics nobody sees; it may even swap straight to Rubble);
@@ -290,13 +290,13 @@ Our existing units are the references (1 Unreal unit = 1 cm):
 
 - New units: size by class from this table, then confirm by eye in PIE next to the dozer.
 - Infantry may later get a small readability boost (×1.1–1.2); decide that with real infantry gameplay.
-- **Buildings are sized around the units, Zero Hour style.** **The US Command Center is the approved reference building:** ≈ 7.8 × 7.4 × 7.5 m, about 2.3 dozer lengths wide. The user approved it as is with the new camera, so it needs no rework.
-  - Main buildings (Command Center, Armor Factory, Barracks…): footprint ≈ 2–2.5 dozer lengths (≈ 7–8.5 m). Height up to about the Command Center's.
-  - Smaller buildings (power plant, defenses): scale down from the Command Center by eye, by their role.
-  - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, with a 3.3 × 2.7 m garage door (the D7 fits through with a small gap, so a supply truck will too). Exported first at ≈ 8 × 7 × 3.2 m (inside the footprint range above), it looked far too small next to the CC, because it is low and flat. The user scaled it by eye to 1.4 (X/Y) × 1.6 (Z). **Footprint numbers alone don't predict how big a building reads from the RTS camera: low buildings need more footprint. Always do the size approval (§2.1a).**
+- **Buildings are sized around the units, Zero Hour style.** **The US Base Headquarters is the approved reference building:** ≈ 7.8 × 7.4 × 7.5 m, about 2.3 dozer lengths wide. The user approved it as is with the new camera, so it needs no rework.
+  - Main buildings (Base Headquarters, Armor Factory, Barracks…): footprint ≈ 2–2.5 dozer lengths (≈ 7–8.5 m). Height up to about the Base Headquarters's.
+  - Smaller buildings (power plant, defenses): scale down from the Base Headquarters by eye, by their role.
+  - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, with a 3.3 × 2.7 m garage door (the D7 fits through with a small gap, so a supply truck will too). Exported first at ≈ 8 × 7 × 3.2 m (inside the footprint range above), it looked far too small next to the HQ, because it is low and flat. The user scaled it by eye to 1.4 (X/Y) × 1.6 (Z). **Footprint numbers alone don't predict how big a building reads from the RTS camera: low buildings need more footprint. Always do the size approval (§2.1a).**
   - If a building looks too big from the RTS camera, check the camera view first; that, not the building's size, was the cause on 2026-12-11.
 - **Doors fit the largest unit the building produces, and nothing more:**
-  - Command Center: produces only the D7 dozer (≈ 2.1 m tall in game), so ≈ 3.1 m is enough.
+  - Base Headquarters: produces only the D7 dozer (≈ 2.1 m tall in game), so ≈ 3.1 m is enough.
   - Armor Factory: produces tanks, so size its doors for the biggest tank it builds (a heavy tank at ≈ 4 m long is ≈ 2.3 m tall in game): ≈ 3–3.2 m.
   - Each building is sized on its own.
 - **Export at that final size**, so the building comes into Unreal at **scale 1.0 with every scale = 1** and the Blueprint needs no resizing.
@@ -306,7 +306,7 @@ Our existing units are the references (1 Unreal unit = 1 cm):
   - closest zoom: arm 4000 (`MinZoomInArmLength`), so the player can't zoom into roofs
   - edge scroll speed scale 1.4
   - The view ≈ 2·arm·tan(FOV/2) across. The old camera (FOV 90°, arm 2500) made everything look big and distorted.
-- **Status (2026-12-11): the scale work is complete.** The camera, the unit sizes and the Command Center are all approved.
+- **Status (2026-12-11): the scale work is complete.** The camera, the unit sizes and the Base Headquarters are all approved.
 - **Future unit types** (ships, submarines, aircraft, heavy/"Overlord" units): size them with the same method.
   1. Pick the Zero Hour class it plays.
   2. Start from the nearest reference in the table (the dozer, the Sherman, or the heavy tank at ≈ 4 m).
@@ -315,10 +315,10 @@ Our existing units are the references (1 Unreal unit = 1 cm):
   Ships and aircraft are compressed even more than in reality, to stay readable at a 55 m view.
 
 ## 2.1a Size approval by eye in Unreal (before pivots, collision and sockets) ⚠ added 2026-12-15
-**Why:** a size picked as a number in Blender can't be judged; only the user's eye at the game camera next to the real units and the CC decides. Skipping this cost a full rescale, re-export and Blueprint rework on the Supply Depot.
+**Why:** a size picked as a number in Blender can't be judged; only the user's eye at the game camera next to the real units and the HQ decides. Skipping this cost a full rescale, re-export and Blueprint rework on the Supply Depot.
 1. After cleanup and the first scale (§2.1 steps 1–5), export **only the merged placeholder** (one mesh, one material slot) as `<B>\Export\SM_<B>_SizeTest.fbx`.
 2. Import it via MCP into a temporary folder `/Game/_SizeTest/` (no materials needed).
-3. Place it in the level with `SceneTools.add_to_scene_from_asset` (`snap_to_ground`) next to the Command Center and a D7 dozer, rotated like the real building (BodyYaw +90).
+3. Place it in the level with `SceneTools.add_to_scene_from_asset` (`snap_to_ground`) next to the Base Headquarters and a D7 dozer, rotated like the real building (BodyYaw +90).
 4. The user scales the actor by eye in the viewport and in PIE at the game camera (X/Y and Z may differ). For a building with a door, check that the largest unit it produces fits.
 5. Read the actor's `RelativeScale3D`, apply it in Blender to the mesh data (as in §2.1 step 3; X/Y and Z separately if they differ), then delete the test actor, the `/Game/_SizeTest/` folder and the test FBX. Don't save the level.
 6. Only now do pivots (§2.2), collision (§3) and sockets (§3.3), all at the final size, and export once.
@@ -647,7 +647,7 @@ def run():
 ## 6.5 Nanite
 - `StaticMeshTools.set_nanite_enabled(mesh, True)` for the body, doors, wheels, dish… (rigid meshes).
 - **Leave Nanite OFF** for WPO/deforming meshes (flag/cloth).
-- `get_triangle_count` on a Nanite mesh returns the **fallback** mesh only (CC body: 27K of 179K). For the real count use Blender. For what is actually drawn, use `NaniteStats` in PIE (Total row → Tris).
+- `get_triangle_count` on a Nanite mesh returns the **fallback** mesh only (HQ body: 27K of 179K). For the real count use Blender. For what is actually drawn, use `NaniteStats` in PIE (Total row → Tris).
 - Leave the Nanite settings at default (`keepPercentTriangles` 1, fallback Auto).
 
 ## 6.6 Visual verification
@@ -663,7 +663,7 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 
 **1. Gameplay tag** (`GameplayTagsToolset`): `AddTag {tagName: 'Unit.Type.Building.<B>', comment: '', tagSource: 'Allies.ini'}`. To rename an old tag use `RenameTag` (it writes a `GameplayTagRedirects` line), then set the new tag on that building's `UnitTags`.
 
-**2. Attribute effect:** `AssetTools.duplicate` the Command Center's `GE_USCommandCenter_Defaults` → `GE_<B>_Defaults`. Tune health etc. later with the user.
+**2. Attribute effect:** `AssetTools.duplicate` the Base Headquarters's `GE_USBaseHeadquarters_Defaults` → `GE_<B>_Defaults`. Tune health etc. later with the user.
 
 **3. Building Blueprint CDO** (`BP_<B>`, on top of §6.4):
 | Property | Value |
@@ -671,16 +671,16 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 | `UnitTags` | `Unit.Type.Building.<B>` |
 | `DefaultAttributeEffect` | `GE_<B>_Defaults_C` |
 | `UnitIcon` | `T_<B>_Thumbnail` |
-| `BaseType` | None (only the Command Center is a base) |
+| `BaseType` | None (only the Base Headquarters is a base) |
 | `DefaultAbilities` | empty until the building produces something |
-| `NavObstaclePadding`, `VisibilityOffset` | copy from the Command Center (300, 2500) |
+| `NavObstaclePadding`, `VisibilityOffset` | copy from the Base Headquarters (300, 2500) |
 | `Healthbar` / `Timer` relative Z | just above the roof (SD: 182.4 / 126.4 with half-height 257) |
 | BoxCollision `Box` | the user tunes it by hand for each building (see the open issue in the building-pipeline skill) |
 
 **4. Work area** `BP_WorkArea_<B>` (create with parent `BP_WorkAreaBase_C`):
 - `Type` BuildArea, `BuildingClass` = `BP_<B>_C`, `BuildTime` (SD: 15 s), **`BuildZOffset` 0**, `ConstructionUnitReachFactor` 0.5, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `bHideMeshOnBuildStart` true, `bSpawnConstructionUnitOnPlacement` true.
 - `Mesh` component: `SM_<B>_Placeholder`, **Object Type WorldDynamic**, collision QueryOnly / Custom, yaw 0.
-- Mesh location = **(L.y, −L.x, 0)**, where `L` is the body ISM location in `BP_<B>` (the work area has no BodyYaw, and the finished building is spawned with the actor turned by it). Same pattern as the CC (body (−167.76, −3.74) → ghost (−3.74, 167.76)). The placeholder must have the **same pivot as the body mesh** (§3.4; compare `StaticMeshTools.get_bounds {mesh}` of both: the `min` must match), otherwise the formula doesn't hold.
+- Mesh location = **(L.y, −L.x, 0)**, where `L` is the body ISM location in `BP_<B>` (the work area has no BodyYaw, and the finished building is spawned with the actor turned by it). Same pattern as the HQ (body (−167.76, −3.74) → ghost (−3.74, 167.76)). The placeholder must have the **same pivot as the body mesh** (§3.4; compare `StaticMeshTools.get_bounds {mesh}` of both: the `min` must match), otherwise the formula doesn't hold.
 - ⚠ **This value goes stale silently.** The ghost, the construction site's risen mesh and the scenery all come from this mesh; the finished building comes from the body ISM. If they differ, nothing looks wrong until 100 %, when the site vanishes and the building appears shifted ("location glitch"). Every time the body ISM moves, recompute and set it in the same step. Supply Depot 2026-12-16: the body was moved by (−68.9, +103.8) after the work area was made; ghost (2.01, −4.76) instead of (105.79, 64.15) → 1.25 m jump; fixed by setting the formula value.
 - Quick audit for any building (read-only): read `BP_<B>:ISMComponent.RelativeLocation` (= L) and `BP_WorkArea_<B>:Mesh.RelativeLocation`, check the second equals `(L.y, −L.x, 0)`.
 
@@ -734,14 +734,14 @@ For a building with a crane boom + hook (SD). The animated version comes later; 
 - The first circle-center estimate can be off → use a robust rim fit.
 - Boolean caps get material 0 + zero UVs → detect and re-texture from the nearest face.
 - Deleting the black layer behind a door makes the interior see-through → Two Sided on the main MI (§1.5, §6.3); an inward-facing copy only if that isn't enough.
-- Decimating a Tripo mesh stretches its baked texture (tested 2026-12-13, CC at 100K/70K) → never decimate; regenerate in Tripo instead (§0.4).
+- Decimating a Tripo mesh stretches its baked texture (tested 2026-12-13, HQ at 100K/70K) → never decimate; regenerate in Tripo instead (§0.4).
 - Judging sharpness in Tripo's or Blender's close-up viewport is misleading → judge textures and detail in PIE at the game camera.
 - A cleanup filter can delete newly added geometry (e.g. a flag pole) → re-check after each cleanup.
 - Leftover test rotations on parts → reset them to 0 before export.
 - Parts tiny in Unreal with Bake Meshes OFF → source was in meters. Fix per **§2.1** (cm units, scale mesh data + child locations, object scale 1, `FBX_SCALE_UNITS`). Proven.
 - The first building was exported at ~11 m and scaled to 0.7 in Unreal. On 2026-12-11 that 0.7 result (≈ 7.8 m) was approved as the reference size. → Export at the **scale standard** (§2.1), so Unreal scale 1.0 is already correct. When a building "looks too big", check the camera (FOV/distance) before rescaling anything.
 - Resizing by the actor scale doesn't carry over to newly built buildings → scale all Blueprint components + capsule together (§2.1).
-- A size picked as a number (SD ≈ 8 m footprint, inside the standard's range) looked far too small next to the CC, because the building is low → **size approval by eye in Unreal before pivots/collision/sockets (§2.1a)**. Cost: a full rescale, re-export and mesh replacement.
+- A size picked as a number (SD ≈ 8 m footprint, inside the standard's range) looked far too small next to the HQ, because the building is low → **size approval by eye in Unreal before pivots/collision/sockets (§2.1a)**. Cost: a full rescale, re-export and mesh replacement.
 - Absolute texture paths broke after a folder rename (everything pink) → relative paths (§1.1).
 - Object `dimensions` can be stale inside a script → measure real vertex bounds. A check that assumes rotation 0 trips on sockets (yaw −90) → limit such checks to meshes.
 

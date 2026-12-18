@@ -19,7 +19,7 @@ description: Map of the RTSUnitTemplate plugin (MassAI + GAS + multiplayer) and 
 ## Project base classes (`/Game/Bases`, `/Game/Framework`)
 | Project Blueprint | C++ parent | Role |
 |---|---|---|
-| `BP_BuildingBase` | `ABuildingBase` | all buildings (`BP_USCommandCenter`, …) |
+| `BP_BuildingBase` | `ABuildingBase` | all buildings (`BP_USBaseHeadquarters`, …) |
 | `BP_WorkAreaBase` | `AWorkArea` | build site / ghost placed by the dozer (`BP_WorkArea_<Building>`) |
 | `BP_BuildBuildingBase` | `UGameplayAbilityBase` | build ability: checks cost, spawns a draggable WorkArea (`GA_Build_<Building>` reparented to it) |
 | `BP_ConstructionUnitBase` | `AConstructionUnit` | construction site that rises with build progress + % label (`BP_Construction_<Building>` children); see the `construction-site` skill |
@@ -65,7 +65,7 @@ Check a parent live with `BlueprintTools.get_parent`.
 - The template logs useful runtime markers under `LogTemp`: `[Bauweg]` (work area placed, building finished) and `[BauplatzWeg]` (site position `Platz=`, worker position, path result). Use them to locate things in PIE.
 - `AConstructionUnit` disables actor tick in C++ — drive Blueprint logic on construction sites with a looping timer.
 - Health bars are drawn by the HUD (`AHUDBase`, `bEnableHealthBars` on `BP_RTSHudDrawer`), not by the `Healthbar` widget component (which has no widget class on any project unit). Per-type styles: `Building/Construction/Flying/GroundHealthBarSettings`; size ∝ the unit's footprint (Mass box extent if a `BoxCollision` box exists, else capsule radius).
-- Mass captures a tagged `BoxCollision` box **scaled** (`GetScaledBoxExtent`). Some template code (and comments) still assume unscaled; our Command Center box is a 64 cm cube scaled 6.57 × 5.23 × 0.86, so check scale whenever a box-based size looks wrong.
+- Mass captures a tagged `BoxCollision` box **scaled** (`GetScaledBoxExtent`). Some template code (and comments) still assume unscaled; our Base Headquarters box is a 64 cm cube scaled 6.57 × 5.23 × 0.86, so check scale whenever a box-based size looks wrong.
 - The control bar shows the selected unit's `UnitIcon`.
 - **Separation, who makes way (since 2026-12-12):** a `bResistPush` unit holds against lighter units. Between two heavy units, the standing one holds and the moving one steers (our fork rule); when both stand or both move, both make way (upstream). Vehicles have `bResistPush` on, infantry off.
 - **Several dozers on one site:** since 2026-12-11 a helper sent to a site already being built joins it (`HandleBuildArea`). The build speed bonus counts only dozers in `Build` state (our fork); limit with `MaxWorkerCount` / `AllowAddingWorkers`.

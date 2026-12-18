@@ -103,7 +103,7 @@ If a faction's crane has other proportions, change the positions in `SOCKETS` be
 ## Kits
 | Faction | Status | Notes |
 |---|---|---|
-| USA | done 2026-12-09 | olive drab, "U.S. / ENGR CORPS / No. 7" stencils, used by `BP_Construction_USCommandCenter` |
+| USA | done 2026-12-09 | olive drab, "U.S. / ENGR CORPS / No. 7" stencils, used by `BP_Construction_USBaseHeadquarters` |
 | Germany, Japan, Russia, Britain | not started | follow the recipe |
 
 ## Pitfalls found while making the USA kit
