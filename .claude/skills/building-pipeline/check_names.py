@@ -6,6 +6,7 @@
 #   "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b <B>.blend --python check_names.py -- <Short>
 #   e.g.  ... -b USSupplyDepot.blend --python check_names.py -- USSD
 # <B> (PascalCase base name) is taken from the file name. Prints "NAMES OK" or one "NAMES BAD" line per problem.
+# Also fails if the building has a body but no hidden SM_<B>_Placeholder object (doc §3.4).
 import bpy, os, re, sys
 
 short = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else None
@@ -33,6 +34,10 @@ for o in bpy.data.objects:
         bad.append(f'object {o.name}')
     if o.type == 'MESH' and o.data.users == 1 and o.data.name != o.name:
         bad.append(f'mesh data {o.data.name} (object {o.name}; should match)')
+# Every building .blend keeps its merged placeholder as a hidden object (doc §3.4, the user's rule
+# 2026-12-19): the FBX in Export\ is temporary, so without the object the placeholder exists only in Unreal.
+if f'SM_{short}_Body' in bpy.data.objects and f'SM_{B}_Placeholder' not in bpy.data.objects:
+    bad.append(f'missing object SM_{B}_Placeholder (merged body + parts, hidden; doc 3.4)')
 for m in bpy.data.materials:
     if m.users and (dup.search(m.name) or not re.match(rf'^M_({short}|BuildingDamage)_[A-Z][A-Za-z0-9]*$', m.name)):
         bad.append(f'material {m.name}')
@@ -50,6 +55,17 @@ for i in bpy.data.images:
         bad.append(f'texture path {i.filepath} (must be {want}...)')
     elif not os.path.isfile(bpy.path.abspath(i.filepath)):
         bad.append(f'texture missing {i.filepath}')
+# Unreal's FBX importer skips any node whose name CONTAINS these letters (treats it as collision;
+# FbxFactory.cpp ~140). Not an error here (the user keeps the real names, doc §0.2), but the export
+# must use temporary safe node names (doc §4.2 step 4) or Unreal imports nothing.
+reserved = ('UCX', 'UBX', 'USP', 'UCP', 'MCDCX')
+for o in bpy.data.objects:
+    if o.type != 'MESH' or o.name.endswith('_Original_Backup'):
+        continue
+    rest = o.name[4:] if o.name.startswith('UCX_') else o.name
+    hit = [r for r in reserved if r in rest]
+    if hit:
+        print('NAMES NOTE fbx-reserved', o.name, 'contains', hit, '-> export with temporary names (doc 4.2 step 4)')
 for b in bad:
     print('NAMES BAD', b)
 print('NAMES OK' if not bad else f'NAMES {len(bad)} problem(s) in {B}.blend')

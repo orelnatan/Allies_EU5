@@ -20,7 +20,7 @@
 > **Ask the user before starting each building:** which parts move and how, whether the building has doors that let units in/out (and which unit is the biggest to pass), whether it has a flag/cloth, and which construction scenery suits it (crane or not, prop types).
 
 ## Fast path: one building, start to finish (checklist)
-Learned on the US Base Headquarters (2026-12-04 → 12-13) and the US Supply Depot (2026-12-15, one long session). Tick these in order; each line points to the details.
+Learned on the US Base Headquarters (2026-12-04 → 12-13), the US Supply Depot (2026-12-15, one long session) and the US Power Plant (2026-12-19, one session, no doors). Tick these in order; each line points to the details.
 
 **Blender**
 1. Gate check: Tripo recipe, 4 PBR maps at 4K, ~200K tris, texture paths relative (§1.1, §4.1).
@@ -30,7 +30,8 @@ Learned on the US Base Headquarters (2026-12-04 → 12-13) and the US Supply Dep
 5. Collision: ground-level boxes, or convex hulls for skewed Tripo footprints (§3.2 Case C); door lane only as deep as the unit needs.
 6. Sockets (§3.3) — sockets for parts (e.g. `SOCKET_CableTop`) go on the part.
 6a. **Names check** (§0.2, "one name everywhere"): run `.claude\skills\building-pipeline\check_names.py -- <Short>` headless on the `.blend`. It must print `NAMES OK` before any export.
-7. Export `SM_<B>.fbx` + the merged `SM_<B>_Placeholder.fbx` into `<B>\Export\` (§4, §6.7), backups first.
+6b. **Merged placeholder object** `SM_<B>_Placeholder` built and kept hidden **in the `.blend`** (§3.4; every building has one, the name check fails without it).
+7. Export `SM_<B>.fbx` + `SM_<B>_Placeholder.fbx` (from that object) into `<B>\Export\` (§4, §6.7), backups first. If the name check printed `NAMES NOTE fbx-reserved` (a name contains `USP`/`UCX`/`UBX`/`UCP`), export with temporary safe names (§4.2 step 4), or Unreal imports nothing.
 
 **Unreal (all via MCP)**
 8. Import + fix-ups: names, missing Metallic map, socket roll, placeholder material (§5).
@@ -89,6 +90,8 @@ Learned on the US Base Headquarters (2026-12-04 → 12-13) and the US Supply Dep
 | Asset base name (since 2026-12-15) | PascalCase, faction prefix, no underscores; `_` only separates parts | `USSupplyDepot` → `BP_USSupplyDepot`, `GA_Build_USSupplyDepot`, `GE_USSupplyDepot_Defaults`, `T_USSupplyDepot_Thumbnail` |
 | Short name (mesh/material/texture prefix, since 2026-12-16) | faction code + 2–3 letters of the building, **always with the faction** so names never clash between factions | `USBHQ`, `USSD` → `SM_USSD_Body`, `M_USSD_Main`, `T_USBHQ_Main_BaseColor`; later `RUBHQ`, `GEBHQ`, `JPBHQ`, `GBBHQ` |
 | Unit type tag | `Unit.Type.Building.<B>` (in `Config/Tags/Allies.ini`) | `Unit.Type.Building.USSupplyDepot` |
+
+**⚠ FBX-reserved letters (found 2026-12-19, US Power Plant).** Unreal's FBX importer skips every object whose name **contains** `UCX`, `UBX`, `USP`, `UCP` or `MCDCX` anywhere (not only as a prefix): it treats it as a collision shape (`FbxFactory.cpp` ~140, `FbxStaticMeshImport.cpp` ~2709). A name like `SM_USPP_Body` or `SM_USPowerPlant_Placeholder` then imports **nothing**: "FBXImport: Error: Import failed." with no reason, and the MCP tool says "produced no assets". Any `US` + `P…` name hits it (`USP`), and so would e.g. a code ending in `UC` + `P…`. **Decision (the user, 2026-12-19): keep the names.** Blender, Unreal and the texture files keep the real names. Only the temporary FBX gets safe node names (§4.2 step 4), and the meshes are renamed back after import (the usual §5.1 rename). `check_names.py` flags such names with a `NAMES NOTE fbx-reserved` line. When choosing a new short code or base name, prefer one without these letters.
 
 ## 0.3 Axis facts (memorize)
 - Blender is Z-up, right-handed. **Front of the building faces Blender −Y.**
@@ -213,6 +216,7 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 ## 1.3 Locate the geometry
 - Use **BVH raycasting** (`mathutils.bvhtree.BVHTree`) from in front of the building to find surfaces. Vertex scans alone are too sparse on low-poly walls.
 - For round parts (wheels, dishes), fit a **robust circle** to the rim vertices to find the true center and axis. Don't trust a first estimate.
+- **Painted-on round parts** (Power Plant roof fans, 2026-12-19: the fan is only a dark disc in the texture, the mesh is flat): sample the BaseColor at each roof face's UV, keep the dark faces, and fit the circle to them. The centres came out 1.5 mm apart from a second fit.
 
 ## 1.4 Cut
 - Select by region (bounding volume, connected islands, or material), then `Separate (P)`.
@@ -220,6 +224,8 @@ Goal: cut each part the user wants to animate in Unreal into its own object, lea
 - **After booleans, fix the cap faces:**
   - New cap faces get material index 0 and **zero UVs**. Detect them by zero-area UVs.
   - Re-texture them by copying the material + UVs from the **nearest original face** (BVH nearest lookup).
+- **Flat spinning parts without a Boolean (Power Plant fans, 2026-12-19):** copy the disc's faces into the part, then push the body's own disc ~3 mm down. There is no hole to fill and no cap to re-texture, and the spinning copy covers the body's disc.
+- **Filling a hole left by a cut** (e.g. under a vent head): delete the faces that straddle the cut height first (they leave spikes), fill, triangulate, and give all fill faces one UV sample from the neighbouring surface (stretched UVs otherwise). Then run `mesh.validate()` on the body, which repairs invalid geometry left by the fill.
 - Delete thin leftover "fins/seams" between parts (e.g. the strip between two doors).
 - Delete tiny stray islands left on the body by the cuts.
 - Name each part per §0.2.
@@ -468,6 +474,32 @@ for n, mn, mx in boxes:
 ## 3.4 The merged placeholder (needed by every building)
 Export a second FBX, `SM_<B>_Placeholder.fbx`: the body + all parts joined into **one mesh with one material slot**, no UCX, no sockets, same pivot and orientation as the body. It is the placement ghost, the rising construction-site mesh, and the size reference for the construction scenery, all at once (construction-site skill). It must line up exactly with the finished building (§6.7).
 
+**Every building keeps it in its `.blend` (the user's rule, 2026-12-19).** The placeholder is a permanent object in the `.blend`, like on the Base Headquarters and the Supply Depot, never only a temporary copy made for the export (the FBX in `Export\` is deleted after import, so it would then exist only in Unreal). Object and mesh data `SM_<B>_Placeholder`, no parent, at the origin, scale 1, rotation 0, one slot `M_<Short>_Main`, **hidden** (`hide_set(True)`), in the same collection as the body. Build it from **copies**, so the real parts stay untouched:
+```python
+import bpy
+bpy.context.view_layer.update()                     # matrix_world is stale otherwise
+parts = ['SM_<Short>_Body', 'SM_<Short>_<Part>', ...]  # body + every moving part, no UCX, no sockets, no backup
+coll = bpy.data.objects[parts[0]].users_collection[0]
+copies = []
+for n in parts:
+    o = bpy.data.objects[n]
+    me = o.data.copy(); me.transform(o.matrix_world)   # bake the parent/child transform into the copy
+    c = bpy.data.objects.new(n + '_PHTMP', me); coll.objects.link(c); copies.append(c)
+bpy.ops.object.select_all(action='DESELECT')
+for c in copies: c.select_set(True)
+bpy.context.view_layer.objects.active = copies[0]
+bpy.ops.object.join()
+ph = bpy.context.view_layer.objects.active
+ph.name = ph.data.name = 'SM_<B>_Placeholder'
+while len(ph.data.materials) > 1: ph.data.materials.pop()
+for p in ph.data.polygons: p.material_index = 0
+ph.hide_set(True)
+```
+- Check: its bounds equal the body + parts (Power Plant: −325.1…324.9 × −317.5…317.5 × 0…563.8, the same as the imported Unreal placeholder), triangles = body + parts.
+- **Whenever the body or a part changes, rebuild it** (delete the old object and its mesh, run the recipe again), or the ghost/site and the finished building stop matching.
+- For the export, select only this object (unhide it for the export, hide it again after).
+- `check_names.py` fails with `missing object SM_<B>_Placeholder` if a building `.blend` has a body but no placeholder.
+
 ---
 
 # STEP 4 – Export one FBX + a Textures folder next to it
@@ -481,7 +513,7 @@ Export a second FBX, `SM_<B>_Placeholder.fbx`: the body + all parts joined into 
 
 ## 4.2 Safe export
 1. If an FBX already exists, **copy it first** to `SM_<BuildingName>_backup_<what>.fbx` (e.g. `_backup_3boxes_100cm`), then overwrite the main file. The user can roll back by reimporting a backup.
-2. Select **only** the body + all its children (not the hidden backup object).
+2. Select **only** the body + all its children (not the hidden backup object, not the placeholder). The placeholder FBX is a second export of the `SM_<B>_Placeholder` object alone (§3.4).
 3. `bpy.ops.export_scene.fbx` settings:
    - `use_selection=True`, `object_types={'MESH','EMPTY'}`
    - `global_scale=1.0`, `apply_unit_scale=True`, `apply_scale_options='FBX_SCALE_UNITS'`
@@ -491,6 +523,7 @@ Export a second FBX, `SM_<B>_Placeholder.fbx`: the body + all parts joined into 
    - `path_mode='RELATIVE'`, `embed_textures=False`
    - `add_leaf_bones=False`, `bake_anim=False`, `use_custom_props=False`
    - Output: `<BuildingName>\Export\SM_<BuildingName>.fbx` (never next to the `.blend`: only `Export\` is git-ignored)
+4. **Only if a name contains `UCX`/`UBX`/`USP`/`UCP`/`MCDCX` outside the real `UCX_` prefix** (§0.2 ⚠, e.g. `USPP`): in the same script, rename the objects **and their mesh data** temporarily just before the export, export, and rename them back in a `finally`, so the `.blend` never keeps the temporary names (don't save in between). Rule: insert `_` to break the letters (`USP` → `US_P`): `SM_USPP_Body` → `SM_US_PP_Body`, its boxes `UCX_SM_US_PP_Body_01` (the box name must still be `UCX_` + the renamed mesh name), `SM_USPowerPlant_Placeholder` → `SM_US_PowerPlant_Placeholder`. Also pass a safe `asset_name` to the import (e.g. `SM_US_PowerPlant`). After import, `AssetTools.move` the meshes to the real names (`SM_USPP_Body`, …), as in §5.1.
 
 ## 4.3 Verify the export
 - Read the FBX bytes:
@@ -680,11 +713,16 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 **4. Work area** `BP_WorkArea_<B>` (create with parent `BP_WorkAreaBase_C`):
 - `Type` BuildArea, `BuildingClass` = `BP_<B>_C`, `BuildTime` (SD: 15 s), **`BuildZOffset` 0**, `ConstructionUnitReachFactor` 0.5, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `bHideMeshOnBuildStart` true, `bSpawnConstructionUnitOnPlacement` true.
 - `Mesh` component: `SM_<B>_Placeholder`, **Object Type WorldDynamic**, collision QueryOnly / Custom, yaw 0.
+  - ⚠ A freshly created `BP_WorkArea_<B>` child came out **WorldStatic** (Power Plant, 2026-12-19), even though the Supply Depot's is WorldDynamic. Always read `Mesh.BodyInstance` back; to fix it, read the whole `BodyInstance`, change only `objectType` to `ECC_WorldDynamic` and `set_properties` the whole struct (a partial struct would reset the rest). Compare `objectType`, `collisionEnabled`, `collisionProfileName` and `collisionResponses` with the Supply Depot's.
 - Mesh location = **(L.y, −L.x, 0)**, where `L` is the body ISM location in `BP_<B>` (the work area has no BodyYaw, and the finished building is spawned with the actor turned by it). Same pattern as the HQ (body (−167.76, −3.74) → ghost (−3.74, 167.76)). The placeholder must have the **same pivot as the body mesh** (§3.4; compare `StaticMeshTools.get_bounds {mesh}` of both: the `min` must match), otherwise the formula doesn't hold.
 - ⚠ **This value goes stale silently.** The ghost, the construction site's risen mesh and the scenery all come from this mesh; the finished building comes from the body ISM. If they differ, nothing looks wrong until 100 %, when the site vanishes and the building appears shifted ("location glitch"). Every time the body ISM moves, recompute and set it in the same step. Supply Depot 2026-12-16: the body was moved by (−68.9, +103.8) after the work area was made; ghost (2.01, −4.76) instead of (105.79, 64.15) → 1.25 m jump; fixed by setting the formula value.
 - Quick audit for any building (read-only): read `BP_<B>:ISMComponent.RelativeLocation` (= L) and `BP_WorkArea_<B>:Mesh.RelativeLocation`, check the second equals `(L.y, −L.x, 0)`.
 
 **5. Construction site** `BP_Construction_<B>`: the recipe in the `construction-site` skill (capsule, health bar, thumbnail, `Min/MaxConstructionScale` 1, `RiseFoundationFraction` 0.03, `SceneryClass`, `SceneryLayout` for this building type).
+- Crane height: the arm sits at `building height × CraneHeightFactor`. "A bit higher than the building" = **1.15** (Power Plant 5.64 m → arm 6.48 m, about the HQ's crane height). The HQ/SD use 0.85 because they are taller/wider.
+- Preview before PIE (construction-site recipe step 5) with the layout values set on the `TMP_` scenery: a `TMP_` `BP_<B>` (snap to ground) + a `TMP_` `BP_ConstructionScenery_<Faction>` at the same X/Y, Z = ground, then two `CaptureViewport` shots from the side. Delete both, don't save the level, check `git status`.
+
+**After the play-test (clean-up):** delete `<B>\Export\`, the `.blend1`, and (the user's call) `<B>\Origin\`. `Origin\` is committed, so its deletion goes into the commit and git history keeps a copy. Before deleting, check that the `.blend` holds the placeholder object (§3.4) and that `Textures\` has every map the `.blend` uses.
 
 **6. Build ability** `GA_Build_<B>`: parent **`/Game/Bases/BP_BuildBuildingBase_C`** (if it was made with another parent, `BlueprintTools.set_parent` fixes it). Set `WorkAreaClass` = `BP_WorkArea_<B>_C`, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `AbilityIcon` = `T_<B>_Thumbnail`.
 
@@ -744,6 +782,10 @@ For a building with a crane boom + hook (SD). The animated version comes later; 
 - A size picked as a number (SD ≈ 8 m footprint, inside the standard's range) looked far too small next to the HQ, because the building is low → **size approval by eye in Unreal before pivots/collision/sockets (§2.1a)**. Cost: a full rescale, re-export and mesh replacement.
 - Absolute texture paths broke after a folder rename (everything pink) → relative paths (§1.1).
 - Object `dimensions` can be stale inside a script → measure real vertex bounds. A check that assumes rotation 0 trips on sockets (yaw −90) → limit such checks to meshes.
+- `matrix_world` reads as zero/identity right after creating or parenting objects in the same script → `bpy.context.view_layer.update()` first.
+- The placeholder was made only as a temporary copy for the export (Power Plant, 2026-12-19), so once `Export\` was cleaned it existed only in Unreal → keep it as a hidden object in the `.blend` (§3.4); `check_names.py` now fails without it.
+- Socket height on angled pipe mouths came out at the rim (381 instead of ~370) → use the middle of the pipe's Z range. A box filter for a transformer also caught wall bricks → measure with an outward offset greater than the brick relief (> 8 cm).
+- The blender MCP `look` tool in a cm scene: its `distance` is in metres and gives empty renders → aim it at small vertex-only helper meshes (empties aren't drawn), delete them after.
 
 **Collision**
 - Boxes placed from rough estimates ended up **inside** the walls → units scraped and clipped. Always measure the ground-band wall line and pad outward (§3.2).
@@ -753,6 +795,7 @@ For a building with a crane boom + hook (SD). The animated version comes later; 
 - Axis-aligned boxes on a skewed Tripo footprint left 2–3 m of padding at the corners → convex hulls (§3.2 Case C).
 
 **Unreal / MCP**
+- FBX import fails with "Import failed." and no reason, MCP says "produced no assets", while a test cube imports fine → an object name contains `UCX`/`UBX`/`USP`/`UCP`/`MCDCX` (US Power Plant, 2026-12-19: `USPP`, `USPowerPlant`). Not the mesh, not the settings. → temporary safe FBX names (§0.2 ⚠, §4.2 step 4).
 - Imported materials / Interchange Phong MIs → MIs of the shared `M_Building_Master_PBR` (§6.3).
 - Roughness/Metallic imported as sRGB → material fails to compile, grey mesh → sRGB off.
 - Grey meshes right after setting Two Sided → the MI is still compiling its shader; wait, don't "fix" it.
@@ -764,4 +807,6 @@ For a building with a crane boom + hook (SD). The animated version comes later; 
 - Testing on an older placed copy showed old, wrong values (e.g. a diagonal cable) → always check on a freshly placed copy.
 - `GA_Build_<B>` created with the wrong parent (`GameplayAbilityBase`) → `BlueprintTools.set_parent` to `BP_BuildBuildingBase_C` (§6.7).
 - Crane cable: diagonal (end treated as cable-relative; it is root-relative), invisible (exactly vertical, or only 2 cm off), gap at the top (start beside the model's rope piece) → §6.8.
-- MCP argument names that tripped: `BlueprintTools.create` takes `folder_path` / `asset_name`; `remove_from_scene` takes `actor` (one); `StartPIE` playMode is `PlayMode_InViewPort`; `CaptureViewport` is in `EditorToolset.EditorAppToolset`.
+- MCP argument names that tripped: `BlueprintTools.create` takes `folder_path` / `asset_name`; `remove_from_scene` takes `actor` (one); `StartPIE` playMode is `PlayMode_InViewPort`; `CaptureViewport` is in `EditorToolset.EditorAppToolset`; `StaticMeshTools.get_bounds` takes `mesh`; `CaptureAssetImage` takes `assetPath` (string); `AssetTools.write_file` takes `file_path`; `BlueprintTools.set_parent` takes `blueprint` + `parent_class`; `AssetTools` has no `list_assets` (list the folder on disk).
+- The interchange material made at import (`M_<Short>_Main_Imported`) still showed referencers after the slots were re-pointed → save the meshes first, then delete it.
+- A new `BP_WorkArea_<B>` child's `Mesh` came out WorldStatic → read `BodyInstance` back and fix (§6.7 step 4).

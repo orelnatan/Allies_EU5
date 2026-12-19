@@ -41,7 +41,7 @@ description: Turning a building 3D model into a working RTS building — the loc
    - on `BP_WorkArea_<B>` set `bHideMeshOnBuildStart` and `bSpawnConstructionUnitOnPlacement` to true.
    - the construction scenery (fence, props, scaffolding, crane) comes automatically and sizes itself to the building's placeholder mesh, so a clean, correctly placed `SM_<B>_Placeholder` matters for it too.
    
-   It needs the work area's merged placeholder mesh (`SM_<B>_Placeholder` in the building's `Meshes/` folder, never `_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** export the placeholder as one merged mesh whose pivot and placement match the finished building.
+   It needs the work area's merged placeholder mesh (`SM_<B>_Placeholder` in the building's `Meshes/` folder, never `_Ghost`, one material slot, positioned to match the spawned building), because the site rises that mesh. **Plan for it in Blender:** keep the placeholder as a **hidden object `SM_<B>_Placeholder` in the `.blend`** (every building, the user's rule 2026-12-19; recipe in doc §3.4), one merged mesh whose pivot and placement match the finished building, and export it from that object. Rebuild it whenever the body or a part changes. `check_names.py` fails without it.
    - ⚠ **Ghost position rule (doc §6.7 step 4):** `BP_WorkArea_<B>.Mesh` location = `(L.y, −L.x, 0)` with `L` = the body ISM location in `BP_<B>`. **Whenever the body ISM moves (by us or by the user in the editor), set this again in the same step.** A stale value shows nothing wrong until 100 %, when the building jumps away from the site (SD 2026-12-16: 1.25 m). Audit = read both locations and compare; test = `slomo 0.1` at ~90 % in PIE.
 
 ## USA building roster (2026-12-18)
@@ -52,7 +52,7 @@ Short codes agreed 2026-12-18 (faction + building letters, doc §0.2). Size clas
 | `USSupplyDepot` | `USSD` | supply drop-off (Supply Center) | big, low | done (full flow + site); door/crane anims parked |
 | `USBarracks` | `USBK` | trains infantry (Barracks) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USArmorFactory` | `USARF` | builds vehicles/tanks; door ≈ 3–3.2 m (War Factory; renamed from `USWarFactory` 2026-12-18 to avoid the C&C name) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
-| `USPowerPlant` | `USPP` | base power (Cold Fusion Reactor) | medium | Tripo `Origin\` + tag + button-only GA + thumbnail |
+| `USPowerPlant` | `USPP` | base power (Cold Fusion Reactor) | medium | done 2026-12-19 (full flow + site with crane); 2 fans + vent spin parked (step 11, needs the fork's multi-slot/spin change); FX sockets ready for Niagara; `Origin\` deleted |
 | `USTacticalWarfareCenter` | `USTWC` | late-game battle plans / upgrades (Strategy Center) | big | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USInfantryBunker` | `USIB` | garrisonable infantry defense (bunker) | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
 | `USM1AntiTank` | `USAT` | anti-tank defense, M1 57 mm gun emplacement | small | Tripo `Origin\` + tag + button-only GA + thumbnail |
@@ -91,6 +91,7 @@ Short codes agreed 2026-12-18 (faction + building letters, doc §0.2). Size clas
   - Main buildings: about 2–2.5 dozer lengths wide (≈ 7–8.5 m), up to about the Base Headquarters's height.
   - Smaller buildings: scale down from it by eye, by their role.
   - **US Supply Depot (approved 2026-12-15): ≈ 11.1 × 10.0 × 5.1 m**, door ≈ 3.3 × 2.7 m (the D7 fits with a small gap). Low buildings need a bigger footprint than the range above to read right; the eye test (routine 3a) decides.
+  - **US Power Plant (approved 2026-12-19, medium): ≈ 6.5 × 6.35 × 5.64 m** (Tripo model × 650). Approved by eye at the first try.
 - Doors fit the largest unit the building produces (Base Headquarters: the D7 dozer only; Armor Factory: its biggest tank, ≈ 3–3.2 m door).
 - Details and the camera that goes with it: doc §2.1 "Scale standard".
 - If a building "looks too big", check the camera first: on 2026-12-11 the old FOV 90° camera was the cause, not the building.
@@ -111,6 +112,13 @@ Still only here: Base Headquarters doors (`SM_USBHQ_Door_L` / `_R`) are sliding 
 
 
 ## Lessons log
+- **2026-12-19, US Power Plant (third building, one session, no doors; spin parked):**
+  - **Placeholder in the `.blend` for every building (the user's rule).** I had made the merged placeholder only as a temporary copy for the export; after `Export\` was cleaned it existed only in Unreal, and the user noticed it missing from the `.blend` (the HQ and SD have it). It is now rebuilt as a hidden `SM_USPowerPlant_Placeholder` object, the recipe is in doc §3.4, and `check_names.py` fails if a building `.blend` has a body but no placeholder.
+  - A new `BP_WorkArea_<B>` child came out with its `Mesh` **WorldStatic**: read `BodyInstance` back and fix it as a whole struct (doc §6.7 step 4).
+  - Crane "a bit higher than the building" = `CraneHeightFactor` 1.15 (the arm sits at height × factor). Checked with a `TMP_` building + scenery preview before PIE (doc §6.7 step 5).
+  - Blender tricks that worked, now in the doc (§1.3, §1.4, Pitfalls): circle fit on the painted texture for flat fans; copy the disc and push the body's disc 3 mm instead of a Boolean; `mesh.validate()` after filling a hole; `view_layer.update()` before reading `matrix_world`; `look` helper meshes in cm scenes.
+  - Clean-up after the play-test: `Export\`, `.blend1` and `Origin\` deleted (the user's call; `Origin\` was committed, so history keeps it). Check the placeholder and `Textures\` first.
+- **2026-12-19, FBX-reserved letters (US Power Plant):** Unreal's FBX importer skips every object whose name **contains** `UCX`/`UBX`/`USP`/`UCP`/`MCDCX` (treated as collision; `FbxFactory.cpp` ~140). `SM_USPP_*` and `SM_USPowerPlant_*` imported **nothing** ("Import failed." with no reason). It took a bisect to find: a cube imported, the identical fan mesh failed when named `SM_USPP_…` and passed as `TMP_…`. **The user's decision: keep the real names everywhere** and export with temporary safe node names (`USP` → `US_P`), then rename the meshes back after import (doc §0.2 ⚠, §4.2 step 4). `check_names.py` prints `NAMES NOTE fbx-reserved` for such names. Of the USA roster only the Power Plant is affected; check new short codes and base names (any faction, units too) for these letters before adopting them.
 - **2026-12-16, flicker / jump at 100 % (both buildings):**
   - Blink on both buildings = a template hand-off gap (site destroyed before the building draws), fixed in the plugin; details in the `construction-site` skill. The user first suspected the renames; they were innocent (runtime code, assets unchanged).
   - Remaining jump on the SD only = stale ghost: the body was moved after the work area was made, the ghost wasn't. Fixed by `(L.y, −L.x, 0)`. Now a rule in doc §6.7 and step 8 above.
