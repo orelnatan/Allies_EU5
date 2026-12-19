@@ -173,3 +173,7 @@ def run():
   - With `AttachEndTo` empty, `EndLocation` is relative to the **actor root**, not to the cable component (the engine resolves an empty component reference to the owner's root).
   - An exactly vertical cable isn't drawn; offset the end a few cm (5 cm was reliable, 2 cm not always).
   - In the editor a freshly placed copy may show no cable (placed in the air, snapped down, cable not ticked). Changing any cable value refreshes it; PIE is fine. Don't debug it as a game bug.
+- 2026-12-19, gameplay tags and button-only GAs (Naval Shipyard, War Operations Center):
+  - **Add tags with `GameplayTagsToolset.GameplayTagsToolset.AddTag {tagName, comment: "", tagSource: "Allies.ini"}`.** It writes straight into `Config/Tags/Allies.ini` (sorted) and the editor knows the tag at once: no ini hand-edit, no restart. Check with `ListTags {parentTag: "Unit.Type.Building"}` and `git diff` on the ini. `RenameTag` / `RemoveTag` exist too (only with the user's OK).
+  - New button-only GA = `AssetTools.duplicate` of a finished one (`GA_Build_USPowerPlant`, which carries the placeholder comment), then `set_properties` `AbilityIcon` on the new CDO, `compile_blueprint`, `save_assets`. The comment comes with the copy.
+  - `StartPIE` needs `{options: {bSimulate, playMode: "PlayMode_InViewPort", warmupSeconds}}`. The D7's live `DefaultAbilities` can be read from the PIE actor (`find_actors` with the D7 class), but the HUD build menu can't be captured: the user checks it by eye.

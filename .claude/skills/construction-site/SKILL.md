@@ -147,7 +147,8 @@ Prerequisites: the building Blueprint `BP_<B>`, its work area `BP_WorkArea_<B>` 
 No scenery child per building: everything is in `BP_Construction_<B>` → Class Defaults → Scenery → `SceneryLayout`. Start from the Base Headquarters values (all on, sizes above) and change only what the building needs:
 | Building type | Suggested layout |
 |---|---|
-| Big base building (Base Headquarters, Armor Factory, Barracks, Tactical Warfare Center) | everything on, `PropAmount 1` |
+| Big base building (Base Headquarters, Armor Factory, Barracks, Tactical Warfare Center, War Operations Center) | everything on, `PropAmount 1` |
+| Shoreline building (US Naval Shipyard; not tried yet) | no props or fence on the water side; the crane on the land side (`CraneSide`). The fence/props code doesn't know where the water is yet, so this probably needs a new layout member: plan it when the shipyard goes through the pipeline |
 | Medium (Power Plant) | everything on, `PropAmount 0.7`; check the crane isn't taller than the building looks |
 | Small / military (bunker, pillbox, gun pit; US Infantry Bunker, M1 Anti-Tank, M45 Maxson) | `bCrane` off, `bScaffold` off, `PropAmount 0.4`, only `bSandbags` + `bPlanks` |
 | Supply / depot | `bCrates` + `bBarrels` + `bPlanks`, `PropAmount 0.8` |
