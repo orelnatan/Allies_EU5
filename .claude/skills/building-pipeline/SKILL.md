@@ -112,6 +112,11 @@ Still only here: Base Headquarters doors (`SM_USBHQ_Door_L` / `_R`) are sliding 
 
 
 ## Lessons log
+- **2026-12-19 (later), FitBoxToBuilding + health bars (same branch):** the BoxCollision box now sizes itself (doc §6.7 table).
+  - **A bigger box revealed a hidden template bug.** When a site finishes, `UnitStateProcessor` registers the orange obstacle for the new building without checking `CanManipulateNavMesh` (~2887; the landing path in `FinishLanding` is the same). With the old small, lifted box the orange hid inside the wall hole; with the fitted box it filled the whole floor of newly built buildings. Fixed by one guard at the top of `AUnitBase::Multicast_RegisterBuildingAsObstacle_Implementation` (plugin `.cpp`, Live Coding, tested OK).
+  - The user saw "gaps" between walls and box. Measured in headless Blender (ground/middle/top bands): the box already touches each side's outermost point (±4 cm); the gaps are the shapes (HQ floors offset, SD 11.1 m at the ground vs ~7.5 m up top). The user accepted that ("the gaps are ok"). The measuring script idea: per Z band min/max + p1/p99 of the body verts, relative to the object origin.
+  - Bars were 100 % of the longest box side: `BP_RTSHudDrawer` Building/ConstructionHealthBarSettings.Scale 1 → 0.8 (user: "fine for now").
+  - Parked: bar centring on off-centre bodies (memory `parked-healthbar-centering`); the site bar still uses the Blueprint's old Box (memory `parked-site-bar-box`).
 - **2026-12-19, navmesh rework (branch `bp-base-buildingbase-runtime-box-colliosion-navmesh-obstacle`, all three USA buildings):** the orange area around buildings is gone. Details are in doc §3.1, §3.2 Case A, §6.4, §6.6 and §6.7.
   - The orange was the template's `NavArea_Obstacle` box (`AUnitBase::Multicast_RegisterBuildingAsObstacle`), sized from the `BoxCollision` box + `NavObstaclePadding`. Recast also grows it by the agent radius. It is now off (`CanManipulateNavMesh` false).
   - The real trap: Mass/ISM mode sets the building ISMs to NoCollision at runtime, so UCX alone gives **no hole** at play (units walk through like ghosts). Hence the hidden `NavCollision` / `NavPart` copies.
@@ -160,6 +165,9 @@ Investigated 2026-12-06, deliberately postponed by the user until it can be test
   - the projectile footprint.
   Sizing it to the walls made a big no-walk zone, blocked the doors, and caught clicks far from the building. The user's small, lifted box was a workaround for the first two jobs.
 - **Update 2026-12-19:** the navmesh job is gone. The template obstacle is off, and the hole now comes from the real walls (doc §3.1). So the box can be fitted to the building without touching paths or doors. Still check what a wall-sized box does to hover/click, Mass separation (`bUseBoxShapeForSeparation`, default on: units near the doors may be pushed), the health-bar width and the placement footprint. That is the planned `FitBoxToBuilding` step (construction script, box from the mesh bounds). With it, the `ImpactBox` below may only be needed for roof hits.
+- **Done 2026-12-19:** `FitBoxToBuilding` is live. Hover, red ghost and doors were checked by the user in PIE, and all were fine. So ground shots should now explode on the wall line (`ComputeImpactSurfaceXY` uses the box transform). Still open for the artillery/air test:
+  - roof hits (`ImpactBox` or `VisualTopOffset`);
+  - the Mass hit test `GetRadiusInDirection` measures from the **actor centre** and ignores the box offset, so the HQ (~1.4 m) and SD (~1.2 m) register hits slightly skewed.
 - **What the template author does (2026-12-06):** in Silvan's sample building (`BP_BuildingBase_Singularian_Antimatter`), the `Box` tagged `BoxCollision` **wraps the whole building**. So the template expects that box to be the full footprint, which makes projectiles hit the walls. It works for him because units don't drive into his buildings. Ours have doors, hence the user's small, lifted box. The user plans to ask Silvan how he handles BoxCollision on a building with doors that units drive through. Check for his answer before building the `ImpactBox` fix.
 - **Planned fix (plugin, opt-in):** a second box with its own tag (e.g. `ImpactBox`), used only for:
   - the projectile hit test and impact position;

@@ -27,6 +27,7 @@ Rules from `plugin-cpp` apply: never commit, push, build or run Live Coding ours
 Our own plugin commits (`git log --first-parent --no-merges --author=Orel`), newest first:
 | Commit | What | Files |
 |---|---|---|
+| (2026-12-19) | `Multicast_RegisterBuildingAsObstacle` honours `CanManipulateNavMesh` on every path. The build-finish call (`UnitStateProcessor` ~2887) and `FinishLanding` skipped the flag, so newly built buildings got the orange obstacle; it showed once the box was fitted to the building | `UnitBase.cpp` |
 | (2026-12-16) | Vision rule: the drop check reaches as far as the fog mask draws (pixel rounding + 10 % soft edge, `RevealReach`), so a clear ghost at the fog edge is no longer refused; the vision/placement refusal now logs a line (`plugin-cpp` lessons 2026-12-16) | `WorkArea.cpp` (`IsFootprintSeenByTeam`), `ExtendedControllerBase.cpp` (`DropWorkAreaForUnit`) |
 | (2026-12-16) | Hand-off bridge at 100 %: work area shows its placeholder (asset materials) until the finished building draws; called at once from the finish block (`construction-site` plugin change 6) | `WorkArea.cpp` (`HideWhenFinishedBuildingVisible`), `UnitStateProcessor.cpp` |
 | (2026-12-12) | Heavy standing unit holds vs another heavy (CVar `rts.Separation.HeavyStandingHolds`), §4. Since merge `1ad63121` (2026-12-17) it sits on upstream's weights: after `RTSPushWeight::Shares` it overrides the shares to 0 (standing) / 2 (moving) when both units are `bResistPush` (both weigh 1e6, so weights alone would split the push) | `Mass/Avoidance/UnitSeparationProcessor.cpp` |
@@ -60,7 +61,15 @@ Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, 
     - Mass/ISM mode sets building ISMs to NoCollision at runtime (`AMassUnitBase::InitializeAdditionalISM` / `RemoveAdditionalISMInstances`). If upstream stops doing that, the ISMs' own UCX would block as well, which is harmless.
     - The template keeps creating ISMs from `AdditionalISMNames`.
     - The `BoxCollision` box is not used for anything else navmesh-related.
-  - On each update, grep the diff for `CanManipulateNavMesh`, `RegisterBuildingAsObstacle`, `NavObstacle`, `SetCanEverAffectNavigation`, `NavModifier`.
+  - On each update, grep the diff for `CanManipulateNavMesh`, `RegisterBuildingAsObstacle`, `NavObstacle`, `SetCanEverAffectNavigation`, `NavModifier`. If upstream adds a new caller of `Multicast_RegisterBuildingAsObstacle`, our guard covers it. If upstream moves the obstacle code into another function, the guard must move with it.
+- **Building box (2026-12-19):**
+  - `bFitBoxToBuilding = true` on `BP_BuildingBase` + children; `FitBoxToBuilding` / `ApplyBoxFit` set the `BoxCollision` box from the body mesh bounds, scale 1.
+  - It relies on these template facts:
+    - Mass captures the box at BeginPlay (`InitializeMassEntityStatsFromOwner`, scaled extent + box transform for hover), after the construction script;
+    - the HUD bar length is 2 × max(box extent X/Y) × `Scale` and is centred on the actor;
+    - the construction site reads the class **template** box (`FindTaggedBoxTemplateOnClass`).
+  - Grep for `BoxCollisionTag`, `GetScaledBoxExtent`, `GetUnscaledBoxExtent`, `IndicatorFootprint`.
+- `BP_RTSHudDrawer`: `BuildingHealthBarSettings.Scale` and `ConstructionHealthBarSettings.Scale` = 0.8 (2026-12-19).
 
 ## 3. Update log — what upstream added (check here before building anything)
 ### 2026-12-12 merge `1f66d279` (upstream `7d1f9752` → `390034ba`, 144 files, +12.3K lines)

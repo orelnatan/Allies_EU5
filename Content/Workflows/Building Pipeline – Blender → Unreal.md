@@ -36,7 +36,7 @@ Learned on the US Base Headquarters (2026-12-04 → 12-13), the US Supply Depot 
 **Unreal (all via MCP)**
 8. Import + fix-ups: names, missing Metallic map, socket roll, placeholder material (§5).
 9. Textures 2048 + sRGB off on Roughness/Metallic; MIs of the shared master; Two Sided if the shell is hollow behind a door; Nanite (§6.2, §6.3, §6.5).
-10. Building Blueprint in ISM mode (§6.4): every ISM with Can Ever Affect Navigation off, `CanManipulateNavMesh` false, the user unticks the `Box`'s Can Ever Affect Navigation. The navmesh hole then comes from `BP_BuildingBase` on its own (§3.1).
+10. Building Blueprint in ISM mode (§6.4): every ISM with Can Ever Affect Navigation off, `CanManipulateNavMesh` false, the user unticks the `Box`'s Can Ever Affect Navigation, `bFitBoxToBuilding` true. The navmesh hole and the box size then come from `BP_BuildingBase` on their own (§3.1, §6.7 table).
 11. Template assets + tags + dozer ability → full flow: ghost, placement with rotation, construction site with scenery (§6.7). Ghost = `(L.y, −L.x, 0)`, re-set whenever the body moves; hand-off test with `slomo 0.1` (no blink, no jump).
 12. Static extras such as a crane cable (§6.8).
 13. Preview capture (§6.6), Build Paths + save the map, user play-test in PIE with `show Navigation` (hole, no orange, placed = newly built), report (§6.9).
@@ -701,7 +701,8 @@ def run():
 5. `SceneTools.remove_from_scene` on the temp actor. Don't save the level.
 6. The user then play-tests: units path around the building with ~50 cm clearance, closed doors block, open doors let units through, clicks hit only near the building.
    - Check the navmesh **in PIE** with `show Navigation` (and `nav.DrawDistance 100000`): a black hole around the walls, **no orange area** around the building. In the editor buildings show no hole at all; that is correct (§3.1).
-   - Test a **placed** copy and a **newly built** one; both must look the same.
+   - Test a **placed** copy and a **newly built** one; both must look the same. An orange floor on a newly built building = the template obstacle came back (the build-finish path; fixed in the plugin by the `CanManipulateNavMesh` guard in `Multicast_RegisterBuildingAsObstacle`, see the `upstream-update` fork inventory).
+   - Box checks: the health bar is 80 % of the building's longest side (`BP_RTSHudDrawer` `BuildingHealthBarSettings.Scale` 0.8); hovering anywhere on the building, roof included, highlights it; a ghost dragged over it turns red over the whole overlap; units still pass open doors.
    - After adding the building to a map (or changing anything nav-related), run **Build → Build Paths** and save the map.
    - Placed copies keep old per-instance values when the Blueprint gets a new component or a changed default. If a placed copy behaves differently from a fresh one, delete and re-place it.
 
@@ -724,7 +725,8 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 | `NavObstaclePadding` | 5 (unused: the template obstacle is off; keep it small in case it is ever switched back on) |
 | `MassActorBindingComponent.CanManipulateNavMesh` | **false** (inherited from `BP_BuildingBase`; check it on the child, the orange box comes back if it is on) |
 | `Healthbar` / `Timer` relative Z | just above the roof (SD: 182.4 / 126.4 with half-height 257) |
-| BoxCollision `Box` | **Can Ever Affect Navigation off** (the user unticks it in the child's Details panel; MCP can't reach a child's override). Size: still tuned by hand for now (health bar, hover, hits); `FitBoxToBuilding` is planned. It no longer affects the navmesh. |
+| BoxCollision `Box` | **Can Ever Affect Navigation off** (the user unticks it in the child's Details panel; MCP can't reach a child's override). **Size: automatic** (2026-12-19). `FitBoxToBuilding` (construction script of `BP_BuildingBase`, after `SetupNavCollision`) sets it to the body mesh bounds: centred on the body, axis-aligned in the actor frame, ground to roof, scale 1, plus `BoxFitPadding` (0) on X/Y. Switch: `bFitBoxToBuilding` (on; turn off only for a building that needs a hand-made box). The box serves the health bar, hover, projectile hits, placement (red ghost) and line of sight; it no longer touches the navmesh. Gaps between walls and box where the building narrows (upper floors, skewed Tripo shapes) are expected: a straight box can only touch the widest point on each side. The construction site still reads the Blueprint's own Box values for its bar (parked, memory `parked-site-bar-box`). |
+| `bFitBoxToBuilding` on the child CDO | **true**: set it on every new child via MCP and compile. A parent default doesn't reach existing children; new children made from the base get it. |
 
 **4. Work area** `BP_WorkArea_<B>` (create with parent `BP_WorkAreaBase_C`):
 - `Type` BuildArea, `BuildingClass` = `BP_<B>_C`, `BuildTime` (SD: 15 s), **`BuildZOffset` 0**, `ConstructionUnitReachFactor` 0.5, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `bHideMeshOnBuildStart` true, `bSpawnConstructionUnitOnPlacement` true.

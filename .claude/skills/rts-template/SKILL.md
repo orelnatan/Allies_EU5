@@ -76,3 +76,9 @@ Check a parent live with `BlueprintTools.get_parent`.
   - The project has `RuntimeGeneration=DynamicModifiersOnly`, so only modifiers change the navmesh at runtime.
   - Allies turns the template obstacle off and cuts its own hole from the walls (building doc §3.1).
   - Console `show Navigation` + `nav.DrawDistance 100000` in PIE to look at it.
+  - The obstacle has three callers: Mass startup (checks the flag), build finish (`UnitStateProcessor` ~2887) and `FinishLanding`. The last two didn't check it; our fork guards inside the function (2026-12-19).
+- **The `BoxCollision` box (learned 2026-12-19):**
+  - Read by the HUD health bar (length = 2 × max(extent X/Y) × `Scale` from `Building/…HealthBarSettings`, drawn at the **actor centre**, HUDBase.cpp ~2243).
+  - Read by hover (box transform), Mass projectile hits (`GetRadiusInDirection`: extent from the actor centre, no offset), the impact point (`ComputeImpactSurfaceXY`: box transform), placement (`WorkArea` `BuildingFoot`: live box), line of sight, separation (`bUseBoxShapeForSeparation`; buildings carry `FMassStateStopMovementTag`, so they're left out) and the construction site (`FindTaggedBoxTemplateOnClass`: the class **template**, not the live box).
+  - Mass captures it once at BeginPlay; the construction script runs before that.
+  - Allies fits it automatically (`FitBoxToBuilding`, building doc §6.7).
