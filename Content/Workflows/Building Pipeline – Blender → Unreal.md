@@ -36,10 +36,10 @@ Learned on the US Base Headquarters (2026-12-04 → 12-13), the US Supply Depot 
 **Unreal (all via MCP)**
 8. Import + fix-ups: names, missing Metallic map, socket roll, placeholder material (§5).
 9. Textures 2048 + sRGB off on Roughness/Metallic; MIs of the shared master; Two Sided if the shell is hollow behind a door; Nanite (§6.2, §6.3, §6.5).
-10. Building Blueprint in ISM mode (§6.4).
+10. Building Blueprint in ISM mode (§6.4): every ISM with Can Ever Affect Navigation off, `CanManipulateNavMesh` false, the user unticks the `Box`'s Can Ever Affect Navigation. The navmesh hole then comes from `BP_BuildingBase` on its own (§3.1).
 11. Template assets + tags + dozer ability → full flow: ghost, placement with rotation, construction site with scenery (§6.7). Ghost = `(L.y, −L.x, 0)`, re-set whenever the body moves; hand-off test with `slomo 0.1` (no blink, no jump).
 12. Static extras such as a crane cable (§6.8).
-13. Preview capture (§6.6), user play-test, report (§6.9).
+13. Preview capture (§6.6), Build Paths + save the map, user play-test in PIE with `show Navigation` (hole, no orange, placed = newly built), report (§6.9).
 14. Lessons into this doc / the skills, commit message for the user.
 
 **Habits that saved time**
@@ -395,7 +395,14 @@ SM_<Short>_Body              (root, origin 0,0,0)
 
 ## 3.1 How collision is used in this project (why the rules below exist)
 - The `UCX_` boxes become the body mesh's **simple collision**. Units physically can't pass them.
-- The building's `NavModifier` (inherited from `BP_BuildingBase`, area `NavArea_Null`) cuts a **navmesh hole shaped like the collision**. Paths run along the edge of that hole, so the boxes' padding = the clearance units keep from the walls. (`RuntimeGeneration=DynamicModifiersOnly` in `DefaultEngine.ini`, so newly built buildings cut their hole at runtime.)
+- **Navmesh hole (reworked 2026-12-19, all automatic from `BP_BuildingBase`, nothing to set per building):** the building cuts a hole shaped like its collision. Paths run along the edge of that hole, so the boxes' padding is the clearance units keep from the walls.
+  - Why it needs a trick: in Mass/ISM mode the template switches every building ISM to `NoCollision` in the game world (`AMassUnitBase::InitializeAdditionalISM`), so the UCX on the ISMs blocks nothing at runtime.
+  - `SetupNavCollision` (construction script) copies the body mesh and transform into a hidden `NavCollision` StaticMeshComponent (OverlapAll, QueryOnly, Can Ever Affect Navigation on).
+  - `AddAllPartNavCollisions` (BeginPlay) adds the same kind of hidden copy (tag `NavPart`) for every part ISM (doors, fans, wheels…).
+  - `AddWallNavModifier` (BeginPlay, **after** the copies) adds a `NavModifierComponent` (`NavArea_Null`). It measures the collision of those copies and cuts the hole. It must be added at BeginPlay: a modifier measures its bounds once, when it registers, and an SCS modifier did that before the construction script had set the mesh (runtime-built buildings got no hole).
+  - `RuntimeGeneration=DynamicModifiersOnly` (`DefaultEngine.ini`), and every building ISM has Can Ever Affect Navigation **off**, so the editor bake ignores buildings. **The editor (`show Navigation`) shows no building holes; they appear at play**, the same way for placed and newly built buildings.
+  - The template's own obstacle (`CanManipulateNavMesh`, the orange `NavArea_Obstacle` box sized from the `BoxCollision` box) is **off** on `BP_BuildingBase` and every child. The `Box` no longer has anything to do with the navmesh.
+  - When the building is destroyed, the hole goes a few seconds later (parked, to revisit with Rubble).
 - Mouse selection and right-click commands are traces under the cursor against **simple collision** (`GetHitResultUnderCursor(..., false, ...)` in the controllers). Any box high up makes clicks hit the building far from the visible mesh, which is **not wanted**.
 
 ## 3.2 The approved collision layout (use this for every building)
@@ -419,7 +426,7 @@ UCX_..._01  left  : (X0, Y0, 0) → (JL, Y1, H)
 UCX_..._02  right : (JR, Y0, 0) → (X1, Y1, H)
 UCX_..._03  back  : (JL, Ybk, 0) → (JR, Y1, H)
 ```
-- The doors themselves get **no UCX in Blender**. Unreal auto-generates one convex collision per door mesh on import, and in the Blueprint the door ISMs are set to **BlockAll** (§6.4). Closed doors block, and the collision moves with each door instance when it opens.
+- The doors themselves get **no UCX in Blender**. Unreal auto-generates one convex collision per door mesh on import. At play, the door's hidden `NavPart` copy (§3.1) cuts it into the navmesh, so closed doors block. **When door animation comes:** an open door must also switch off or destroy its `NavPart` copy (tag `NavPart`, same mesh as the door) and refresh the hole. The copy doesn't follow the ISM by itself. (Test: with the doors moved open in the Blueprint, units drive in and out freely.)
 - Keep the vehicle spawn socket inside the open interior and the exit socket in front of the corridor, outside every box.
 
 - **Door lane depth:** only as deep as the produced unit needs (SD: 4.2 m for one truck), not all the way to the back wall, so units can't wander into the hollow shell.
@@ -631,7 +638,8 @@ Create `M_<Short>_Flag_Wind`:
   - Rotation: yaw = `BodyYaw` (+90 so the front faces the default camera; see §0.3)
   - Location: `(−Rz(BodyYaw)·C_xy, −CapsuleHalfHeight)`, where `C_xy` = the mesh bounds' XY center (this centers the footprint on the actor)
   - Scale 1 (the size was fixed in Blender)
-  - Collision: keep the inherited `BlockAllDynamic` (uses the UCX boxes)
+  - Collision: keep the inherited `BlockAllDynamic` (uses the UCX boxes in the editor; at runtime the `NavCollision` copy does the navmesh job, §3.1)
+  - **Can Ever Affect Navigation = off** (on the body and every part ISM)
 
 ### Part transforms
 For each part, with `p` = the pivot in Unreal mesh space (Blender pivot with **Y negated**) and `L` = the body ISM location:
@@ -645,8 +653,9 @@ Compute these in the script, not by hand. If the user later moves the body ISM, 
 - A part's socket in actor space = part location + Rz(BodyYaw)·(socket location on the mesh).
 
 ### Part collision
-- **Doors:** Collision Presets = **BlockAll** (they use Unreal's auto-generated convex collision; closed doors block units, the collision moves with the door).
-- **Everything else** (wheels, dish, flag, decorations): **NoCollision**.
+- **Every part ISM: Can Ever Affect Navigation = off.** The collision preset doesn't matter at runtime (Mass sets ISMs to NoCollision); use **NoCollision** for all parts.
+- Each part mesh needs a simple collision (Unreal's auto convex on import is enough). Its `NavPart` copy (§3.1) cuts that shape into the navmesh: doors block, fans/vents/wheels add their small footprint.
+- A part that units must pass under or through (e.g. a high crane boom) still gets a copy and so blocks the ground below its convex. If that is ever a problem, delete the part mesh's collision or add a skip tag to `AddAllPartNavCollisions`.
 
 ### Script pattern (ProgrammaticToolset)
 ```python
@@ -662,12 +671,13 @@ def setp(p, props):
 def run():
     setp(CDO+':CollisionCylinder', {'CapsuleHalfHeight':HH,'CapsuleRadius':RAD})
     setp(CDO+':ISMComponent', {'StaticMesh':{'refPath':MESH},'RelativeLocation':L,'RelativeRotation':{'pitch':0,'yaw':YAW,'roll':0},'RelativeScale3D':{'x':1,'y':1,'z':1}})
-    for name, mesh, loc, rot, blocks in PARTS:
+    setp(CDO+':ISMComponent', {'bCanEverAffectNavigation':False})
+    for name, mesh, loc, rot in PARTS:
         c = execute_tool(AT+'add_component', json.dumps({'owner':BPA,
               'component_type':{'refPath':'/Script/Engine.InstancedStaticMeshComponent'},'name':name}))['returnValue']['refPath']
         setp(c, {'StaticMesh':{'refPath':mesh},'RelativeLocation':loc,'RelativeRotation':rot,'RelativeScale3D':{'x':1,'y':1,'z':1}})
-        prof = 'BlockAll' if blocks else 'NoCollision'          # doors: blocks=True
-        setp(c, {'BodyInstance':{'CollisionEnabled':'QueryAndPhysics' if blocks else 'NoCollision','CollisionProfileName':prof}})
+        setp(c, {'BodyInstance':{'CollisionEnabled':'NoCollision','CollisionProfileName':'NoCollision'}})
+        setp(c, {'bCanEverAffectNavigation':False})             # the NavPart copy does the navmesh (§3.1)
     setp(CDO, {'AdditionalISMNames':[p[0] for p in PARTS]})
     setp(CDO, {'bUseSkeletalMovement':False})
     execute_tool(BT+'compile_blueprint', json.dumps({'blueprint':BPA}))
@@ -690,6 +700,10 @@ def run():
 4. Confirm: the body sits on the ground, the front faces the camera, each part is exactly in place (doors in the frame, wheels on their hubs, the dish on its stand, the flag on its pole).
 5. `SceneTools.remove_from_scene` on the temp actor. Don't save the level.
 6. The user then play-tests: units path around the building with ~50 cm clearance, closed doors block, open doors let units through, clicks hit only near the building.
+   - Check the navmesh **in PIE** with `show Navigation` (and `nav.DrawDistance 100000`): a black hole around the walls, **no orange area** around the building. In the editor buildings show no hole at all; that is correct (§3.1).
+   - Test a **placed** copy and a **newly built** one; both must look the same.
+   - After adding the building to a map (or changing anything nav-related), run **Build → Build Paths** and save the map.
+   - Placed copies keep old per-instance values when the Blueprint gets a new component or a changed default. If a placed copy behaves differently from a fresh one, delete and re-place it.
 
 ## 6.7 Template assets and the full dozer flow ⚠ added 2026-12-15
 Goal: the dozer offers the building, the ghost can be dragged and rotated, the construction site appears with suitable scenery, and the finished building swaps in. All via MCP, compile with `warnings_as_errors`, save each asset right away. Proven on the Supply Depot in one pass.
@@ -706,9 +720,11 @@ Goal: the dozer offers the building, the ghost can be dragged and rotated, the c
 | `UnitIcon` | `T_<B>_Thumbnail` |
 | `BaseType` | None (only the Base Headquarters is a base) |
 | `DefaultAbilities` | empty until the building produces something |
-| `NavObstaclePadding`, `VisibilityOffset` | copy from the Base Headquarters (300, 2500) |
+| `VisibilityOffset` | copy from the Base Headquarters (2500) |
+| `NavObstaclePadding` | 5 (unused: the template obstacle is off; keep it small in case it is ever switched back on) |
+| `MassActorBindingComponent.CanManipulateNavMesh` | **false** (inherited from `BP_BuildingBase`; check it on the child, the orange box comes back if it is on) |
 | `Healthbar` / `Timer` relative Z | just above the roof (SD: 182.4 / 126.4 with half-height 257) |
-| BoxCollision `Box` | the user tunes it by hand for each building (see the open issue in the building-pipeline skill) |
+| BoxCollision `Box` | **Can Ever Affect Navigation off** (the user unticks it in the child's Details panel; MCP can't reach a child's override). Size: still tuned by hand for now (health bar, hover, hits); `FitBoxToBuilding` is planned. It no longer affects the navmesh. |
 
 **4. Work area** `BP_WorkArea_<B>` (create with parent `BP_WorkAreaBase_C`):
 - `Type` BuildArea, `BuildingClass` = `BP_<B>_C`, `BuildTime` (SD: 15 s), **`BuildZOffset` 0**, `ConstructionUnitReachFactor` 0.5, `ConstructionUnitClass` = `BP_Construction_<B>_C`, `bHideMeshOnBuildStart` true, `bSpawnConstructionUnitOnPlacement` true.
@@ -791,7 +807,8 @@ For a building with a crane boom + hook (SD). The animated version comes later; 
 - Boxes placed from rough estimates ended up **inside** the walls → units scraped and clipped. Always measure the ground-band wall line and pad outward (§3.2).
 - Padding of 200 cm and 100 cm made the hole around the building too big → **50 cm** is the approved value (70 cm on the original oversized model × 0.7).
 - Upper/roof/tower boxes made clicks hit the building far from the mesh → **ground boxes only**.
-- Forgetting the door corridor blocks the doorway; forgetting door collision lets units drive through closed doors → corridor in the UCX layout + door ISMs on **BlockAll**.
+- Forgetting the door corridor blocks the doorway; a door mesh without simple collision lets units drive through closed doors → corridor in the UCX layout + a convex on every door mesh (its `NavPart` copy blocks at play, §3.1).
+- An orange navmesh area around a building = the template obstacle is on (`CanManipulateNavMesh`) → set it false. No hole at all on a newly built building = the NavModifier measured before the meshes were set → it must be added at BeginPlay after the copies (already so in `BP_BuildingBase`; don't add an SCS NavModifier back).
 - Axis-aligned boxes on a skewed Tripo footprint left 2–3 m of padding at the corners → convex hulls (§3.2 Case C).
 
 **Unreal / MCP**

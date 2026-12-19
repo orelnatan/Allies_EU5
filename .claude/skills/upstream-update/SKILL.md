@@ -53,6 +53,14 @@ Reverted on purpose (don't bring back): `2d896c09` (refuse/evacuate/block site, 
 - Construction sites: `MinConstructionScale = MaxConstructionScale = 1`, zeroed rotate/oscillate/pulsate.
 - Camera (`BP_RTSCameraPawn`): FOV 40, tilt −55, `ZoomPosition` = `MaxZoomOutArmLength` = `ZoomOutPosition` = 7500, `MinZoomInArmLength` 4000, `EdgeScrollSpeedScale` 1.4.
 - Placement toggles on `BP_WorkAreaBase` + each child work area (all default off in C++).
+- **Building navmesh (2026-12-19, building doc §3.1):**
+  - `CanManipulateNavMesh = false` on `BP_BuildingBase` and every building child, so the template's `Multicast_RegisterBuildingAsObstacle` (orange `NavArea_Obstacle`) is off. `NavObstaclePadding` 5.
+  - The hole comes from our own Blueprint code. Hidden `NavCollision` / `NavPart` StaticMesh copies of the ISMs are made, then a `NavModifierComponent` is added at BeginPlay.
+  - It relies on these template facts:
+    - Mass/ISM mode sets building ISMs to NoCollision at runtime (`AMassUnitBase::InitializeAdditionalISM` / `RemoveAdditionalISMInstances`). If upstream stops doing that, the ISMs' own UCX would block as well, which is harmless.
+    - The template keeps creating ISMs from `AdditionalISMNames`.
+    - The `BoxCollision` box is not used for anything else navmesh-related.
+  - On each update, grep the diff for `CanManipulateNavMesh`, `RegisterBuildingAsObstacle`, `NavObstacle`, `SetCanEverAffectNavigation`, `NavModifier`.
 
 ## 3. Update log — what upstream added (check here before building anything)
 ### 2026-12-12 merge `1f66d279` (upstream `7d1f9752` → `390034ba`, 144 files, +12.3K lines)

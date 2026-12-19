@@ -112,6 +112,14 @@ Still only here: Base Headquarters doors (`SM_USBHQ_Door_L` / `_R`) are sliding 
 
 
 ## Lessons log
+- **2026-12-19, navmesh rework (branch `bp-base-buildingbase-runtime-box-colliosion-navmesh-obstacle`, all three USA buildings):** the orange area around buildings is gone. Details are in doc §3.1, §3.2 Case A, §6.4, §6.6 and §6.7.
+  - The orange was the template's `NavArea_Obstacle` box (`AUnitBase::Multicast_RegisterBuildingAsObstacle`), sized from the `BoxCollision` box + `NavObstaclePadding`. Recast also grows it by the agent radius. It is now off (`CanManipulateNavMesh` false).
+  - The real trap: Mass/ISM mode sets the building ISMs to NoCollision at runtime, so UCX alone gives **no hole** at play (units walk through like ghosts). Hence the hidden `NavCollision` / `NavPart` copies.
+  - Placed buildings looked fine before only because the editor bake had cut their holes. Runtime-built ones had none. Now the editor bake ignores buildings (ISM nav flag off) and every building cuts its hole at BeginPlay, so placed and built are the same. In the editor, `show Navigation` shows no holes; that is expected.
+  - A NavModifier measures its bounds once, when it registers. An SCS one measured before the construction script had set the mesh. Diagnosed by nudging the building 1 cm in PIE: the hole appeared. Fix: add the modifier at BeginPlay, after the copies.
+  - Doors only blocked on placed buildings (editor bake). On runtime ones only the body was copied, so the part copies were added.
+  - Parked: the hole lingers a few seconds after destruction (memory `parked-nav-hole-delay`).
+  - Not yet testable: units spawning inside a building with closed doors (no unit production yet). Door animation must handle the door's `NavPart` copy (doc §3.2 Case A).
 - **2026-12-19, US Power Plant (third building, one session, no doors; spin parked):**
   - **Placeholder in the `.blend` for every building (the user's rule).** I had made the merged placeholder only as a temporary copy for the export; after `Export\` was cleaned it existed only in Unreal, and the user noticed it missing from the `.blend` (the HQ and SD have it). It is now rebuilt as a hidden `SM_USPowerPlant_Placeholder` object, the recipe is in doc §3.4, and `check_names.py` fails if a building `.blend` has a body but no placeholder.
   - A new `BP_WorkArea_<B>` child came out with its `Mesh` **WorldStatic**: read `BodyInstance` back and fix it as a whole struct (doc §6.7 step 4).
@@ -146,11 +154,12 @@ Investigated 2026-12-06, deliberately postponed by the user until it can be test
 - **The problem:**
   - With the current BoxCollision box (a 64 cm cube lifted to (−261, −10.5, 268)) or the capsule (r 164.5), hits register and explode **about 2–3 m inside** the Base Headquarters's walls (≈ 7.8 × 7.3 m). The walls hide the explosion.
   - The body also sits about 1.24 m off the actor center, toward the door side.
-- **Why the obvious fix fails** (tried and reverted): the BoxCollision box has three jobs:
+- **Why the obvious fix failed in 2026-12-06** (tried and reverted): the BoxCollision box had three jobs:
   - the navmesh obstacle hole (`AUnitBase::Multicast_RegisterBuildingAsObstacle`);
   - hover/click picking (`MassActorBindingComponent` hover shapes);
   - the projectile footprint.
-  Sizing it to the walls made a big no-walk zone, blocked the doors, and caught clicks far from the building. The user's small, lifted box is a deliberate workaround for the first two jobs. **Don't resize it.**
+  Sizing it to the walls made a big no-walk zone, blocked the doors, and caught clicks far from the building. The user's small, lifted box was a workaround for the first two jobs.
+- **Update 2026-12-19:** the navmesh job is gone. The template obstacle is off, and the hole now comes from the real walls (doc §3.1). So the box can be fitted to the building without touching paths or doors. Still check what a wall-sized box does to hover/click, Mass separation (`bUseBoxShapeForSeparation`, default on: units near the doors may be pushed), the health-bar width and the placement footprint. That is the planned `FitBoxToBuilding` step (construction script, box from the mesh bounds). With it, the `ImpactBox` below may only be needed for roof hits.
 - **What the template author does (2026-12-06):** in Silvan's sample building (`BP_BuildingBase_Singularian_Antimatter`), the `Box` tagged `BoxCollision` **wraps the whole building**. So the template expects that box to be the full footprint, which makes projectiles hit the walls. It works for him because units don't drive into his buildings. Ours have doors, hence the user's small, lifted box. The user plans to ask Silvan how he handles BoxCollision on a building with doors that units drive through. Check for his answer before building the `ImpactBox` fix.
 - **Planned fix (plugin, opt-in):** a second box with its own tag (e.g. `ImpactBox`), used only for:
   - the projectile hit test and impact position;

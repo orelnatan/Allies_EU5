@@ -70,3 +70,9 @@ Check a parent live with `BlueprintTools.get_parent`.
 - **Separation, who makes way (since 2026-12-12):** a `bResistPush` unit holds against lighter units. Between two heavy units, the standing one holds and the moving one steers (our fork rule); when both stand or both move, both make way (upstream). Vehicles have `bResistPush` on, infantry off.
 - **Several dozers on one site:** since 2026-12-11 a helper sent to a site already being built joins it (`HandleBuildArea`). The build speed bonus counts only dozers in `Build` state (our fork); limit with `MaxWorkerCount` / `AllowAddingWorkers`.
 - Diagnostics built in: `RTS.Diag.Unit`, `RTS.SeparationDiag 1`, `RTS.BuildGrid 0/1`.
+- **Building navmesh (learned 2026-12-19):**
+  - The template marks each building as an orange `NavArea_Obstacle` box (`AUnitBase::Multicast_RegisterBuildingAsObstacle`, UnitBase.cpp ~3819). The box is sized from the `BoxCollision` box bounds + `NavObstaclePadding`, and Recast grows it by the agent radius. It is gated by `MassActorBindingComponent.CanManipulateNavMesh` (UnitStateProcessor.cpp ~1150).
+  - In Mass/ISM mode the template sets the actor's ISMs to `NoCollision` in the game world (`AMassUnitBase::InitializeAdditionalISM`, MassUnitBase.cpp ~2009), so ISM collision never blocks at runtime.
+  - The project has `RuntimeGeneration=DynamicModifiersOnly`, so only modifiers change the navmesh at runtime.
+  - Allies turns the template obstacle off and cuts its own hole from the walls (building doc §3.1).
+  - Console `show Navigation` + `nav.DrawDistance 100000` in PIE to look at it.
